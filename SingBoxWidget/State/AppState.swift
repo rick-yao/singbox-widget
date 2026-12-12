@@ -1,0 +1,930 @@
+import AppKit
+import Foundation
+import Network
+import Observation
+
+public enum PopoverTab: String, CaseIterable, Identifiable, Sendable {
+    case overview
+    case groups
+    case connections
+    case tailscale
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .overview: return "概览"
+        case .groups: return "节点"
+        case .connections: return "连接"
+        case .tailscale: return "Tailscale"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .overview: return "gauge.with.dots.needle.33percent"
+        case .groups: return "point.3.connected.trianglepath.dotted"
+        case .connections: return "arrow.left.arrow.right"
+        case .tailscale: return "network"
+        }
+    }
+}
+
+public enum ConnectionPhase: Equatable, Sendable {
+    case noServer
+    case connecting
+    case connected
+    case error(message: String, isTerminal: Bool)
+
+    public var isConnected: Bool {
+        if case .connected = self { return true }
+        return false
+    }
+
+    public var isError: Bool {
+        if case .error = self { return true }
+        return false
+    }
+}
+
+public enum MenuBarStatusIndicator: Equatable, Sendable {
+    case noServer
+    case connecting
+    case running
+    case stopped
+    case error
+}
+
+@MainActor
+@Observable
+public final class AppState {
+    public static let statusHistoryLength = 30
+    public static let closedConnectionsMax = 1000
+
+    // MARK: - Stored Servers
+    public private(set) var servers: [ServerConfig] = []
+    public private(set) var activeServerId: String?
+
+    public var activeServer: ServerConfig? {
+        guard let activeServerId else { return nil }
+        return servers.first { $0.id == activeServerId }
+    }
+
+    // MARK: - UI Navigation
+    public var selectedTab: PopoverTab = .overview {
+        didSet {
+            if oldValue != selectedTab {
+                updateOnDemandStreams()
+            }
+        }
+    }
+
+    public private(set) var isPopoverVisible: Bool = false
+
+    // MARK: - Active Server Runtime State
+    public private(set) var connectionPhase: ConnectionPhase = .noServer
+    public private(set) var serverVersion: DaemonVersion?
+    public private(set) var serviceStatus: ServiceStatusMessage?
+    public private(set) var status: DaemonStatus?
+    public private(set) var uplinkHistory: [Int64] = []
+    public private(set) var downlinkHistory: [Int64] = []
+
+    public private(set) var clashModeList: [String] = []
+    public private(set) var currentClashMode: String = ""
+    public private(set) var clashModeLoaded: Bool = false
+
+    public private(set) var groups: [OutboundGroup] = []
+    public private(set) var groupsLoaded: Bool = false
+    public private(set) var groupsError: String?
+
+    public private(set) var connectionRows: [String: ConnectionRow] = [:]
+    public private(set) var connectionsLoaded: Bool = false
+    public private(set) var connectionsError: String?
+    public private(set) var connectionsUnsupported: Bool = false
+
+    public private(set) var tailscaleEndpoints: [TailscaleEndpointStatus] = []
+    public private(set) var tailscaleLoaded: Bool = false
+    public private(set) var tailscaleError: String?
+    public private(set) var tailscaleUnsupported: Bool = false
+
+    public private(set) var testingGroupTags: Set<String> = []
+    public private(set) var testingAllGroups: Bool = false
+    public private(set) var pendingClashMode: String?
+    public private(set) var pendingSelections: [String: String] = [:]
+    public private(set) var expandedGroupTags: Set<String> = []
+
+    public var toastError: String?
+    public var launchAtLogin: Bool = false
+    public private(set) var hideMenuBarSpeed: Bool = false
+
+    private static let hideMenuBarSpeedKey = "hideMenuBarSpeed"
+
+    // MARK: - Computed Status
+    public var isServiceStarted: Bool {
+        connectionPhase.isConnected && serviceStatus?.status == .started
+    }
+
+    public var menuBarIndicator: MenuBarStatusIndicator {
+        guard activeServer != nil else { return .noServer }
+        switch connectionPhase {
+        case .noServer:
+            return .noServer
+        case .connecting:
+            return .connecting
+        case .error:
+            return .error
+        case .connected:
+            switch serviceStatus?.status {
+            case .started:
+                return .running
+            case .fatal:
+                return .error
+            case .starting, .stopping, .idle, .none:
+                return .stopped
+            }
+        }
+    }
+
+    public var menuBarUplinkText: String {
+        guard isServiceStarted, let status, status.trafficAvailable else { return "--" }
+        return SingBoxFormatters.formatCompactMenuBarSpeed(status.uplink)
+    }
+
+    public var menuBarDownlinkText: String {
+        guard isServiceStarted, let status, status.trafficAvailable else { return "--" }
+        return SingBoxFormatters.formatCompactMenuBarSpeed(status.downlink)
+    }
+
+    public var displayedClashMode: String {
+        pendingClashMode ?? currentClashMode
+    }
+
+    public var onMenuBarNeedsRefresh: (() -> Void)?
+
+    // MARK: - Internals
+    private let store: ServerStore
+    private var client: DaemonClient?
+    private var generation: UInt64 = 0
+
+    private var serviceStatusTask: Task<Void, Never>?
+    private var statusTask: Task<Void, Never>?
+    private var clashModeTask: Task<Void, Never>?
+    private var groupsTask: Task<Void, Never>?
+    private var connectionsTask: Task<Void, Never>?
+    private var tailscaleTask: Task<Void, Never>?
+    private var versionTask: Task<Void, Never>?
+    private var toastClearTask: Task<Void, Never>?
+
+    private var wakeObserver: NSObjectProtocol?
+    private var pathMonitor: NWPathMonitor?
+    private var lastPathStatus: NWPath.Status?
+
+    public init(store: ServerStore = ServerStore()) {
+        self.store = store
+        self.launchAtLogin = LaunchAtLoginManager.shared.isEnabled
+        self.hideMenuBarSpeed = UserDefaults.standard.bool(forKey: Self.hideMenuBarSpeedKey)
+        let loaded = store.load()
+        self.servers = loaded.servers
+        self.activeServerId = loaded.activeId
+        installSystemObservers()
+        if activeServer != nil {
+            connectActiveServer()
+        } else {
+            connectionPhase = .noServer
+        }
+    }
+
+    public func shutdown() {
+        stopAllTasks()
+        client?.invalidate()
+        client = nil
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
+        pathMonitor?.cancel()
+        pathMonitor = nil
+    }
+
+    // MARK: - Popover Visibility
+    public func setPopoverVisible(_ visible: Bool) {
+        guard isPopoverVisible != visible else { return }
+        isPopoverVisible = visible
+        if visible {
+            if case .error(_, let isTerminal) = connectionPhase, !isTerminal {
+                reconnectNow()
+            } else {
+                updateOnDemandStreams()
+            }
+        } else {
+            stopOnDemandStreams()
+        }
+    }
+
+    // MARK: - Server CRUD & Selection
+    public func selectServer(id: String) {
+        guard servers.contains(where: { $0.id == id }) else { return }
+        if activeServerId == id {
+            return
+        }
+        activeServerId = id
+        persistServers()
+        connectActiveServer()
+    }
+
+    public func upsertServer(_ server: ServerConfig, makeActiveIfFirst: Bool = true) {
+        let normalized = ServerConfig(
+            id: server.id,
+            name: server.name.trimmingCharacters(in: .whitespacesAndNewlines),
+            url: server.url,
+            secret: server.secret,
+            allowInsecureTLS: server.allowInsecureTLS
+        )
+        let isEditingActive = (activeServerId == normalized.id)
+        if let index = servers.firstIndex(where: { $0.id == normalized.id }) {
+            servers[index] = normalized
+        } else {
+            servers.append(normalized)
+        }
+        if activeServerId == nil && makeActiveIfFirst {
+            activeServerId = normalized.id
+        }
+        persistServers()
+        if isEditingActive || activeServerId == normalized.id {
+            connectActiveServer()
+        } else {
+            notifyMenuBar()
+        }
+    }
+
+    public func deleteServer(id: String) {
+        let wasActive = (activeServerId == id)
+        servers.removeAll { $0.id == id }
+        if wasActive {
+            activeServerId = servers.first?.id
+        }
+        persistServers()
+        if wasActive {
+            connectActiveServer()
+        } else {
+            notifyMenuBar()
+        }
+    }
+
+    public func moveServers(from source: IndexSet, to destination: Int) {
+        servers.move(fromOffsets: source, toOffset: destination)
+        persistServers()
+        notifyMenuBar()
+    }
+
+    public func exportServersData() throws -> Data {
+        try store.exportData(for: ServersFileState(servers: servers, activeId: activeServerId))
+    }
+
+    public func importServersData(_ data: Data) throws -> Int {
+        let imported = try store.parseImportData(data)
+        let hadActive = activeServer
+        let merged = ServerStore.mergeImported(
+            existing: ServersFileState(servers: servers, activeId: activeServerId),
+            imported: imported
+        )
+        servers = merged.servers
+        activeServerId = merged.activeId
+        persistServers()
+        if hadActive != activeServer {
+            connectActiveServer()
+        } else {
+            notifyMenuBar()
+        }
+        return imported.count
+    }
+
+    public func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try LaunchAtLoginManager.shared.setEnabled(enabled)
+            launchAtLogin = LaunchAtLoginManager.shared.isEnabled
+        } catch {
+            launchAtLogin = LaunchAtLoginManager.shared.isEnabled
+            presentToast("开机自启设置失败：\(error.localizedDescription)")
+        }
+    }
+
+    public func setHideMenuBarSpeed(_ hide: Bool) {
+        guard hideMenuBarSpeed != hide else { return }
+        hideMenuBarSpeed = hide
+        UserDefaults.standard.set(hide, forKey: Self.hideMenuBarSpeedKey)
+        notifyMenuBar()
+    }
+
+    // MARK: - Actions (RPCs)
+    public func reconnectNow() {
+        guard activeServer != nil else { return }
+        connectActiveServer()
+    }
+
+    public func setClashMode(_ mode: String) {
+        guard let client else { return }
+        pendingClashMode = mode
+        Task {
+            do {
+                try await client.setClashMode(mode)
+            } catch {
+                self.pendingClashMode = nil
+                self.presentToast("切换模式失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func selectOutbound(groupTag: String, outboundTag: String) {
+        guard let client else { return }
+        pendingSelections[groupTag] = outboundTag
+        Task {
+            do {
+                try await client.selectOutbound(groupTag: groupTag, outboundTag: outboundTag)
+            } catch {
+                self.pendingSelections.removeValue(forKey: groupTag)
+                self.presentToast("切换节点失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func isGroupExpanded(_ tag: String) -> Bool {
+        expandedGroupTags.contains(tag)
+    }
+
+    public func toggleGroupExpand(group: OutboundGroup) {
+        if expandedGroupTags.contains(group.tag) {
+            expandedGroupTags.remove(group.tag)
+        } else {
+            expandedGroupTags.insert(group.tag)
+        }
+    }
+
+    public func urlTest(tag: String) {
+        guard let client else { return }
+        guard !testingGroupTags.contains(tag) else { return }
+        testingGroupTags.insert(tag)
+        Task {
+            defer { self.testingGroupTags.remove(tag) }
+            do {
+                try await client.urlTest(outboundTag: tag)
+            } catch {
+                self.presentToast("测速失败（\(tag)）：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func urlTestAllGroups() {
+        guard let client else { return }
+        guard !testingAllGroups else { return }
+        testingAllGroups = true
+        let cachedTags = groups.map(\.tag)
+
+        Task {
+            defer { self.testingAllGroups = false }
+            var tags = cachedTags
+            if tags.isEmpty {
+                do {
+                    for try await fetched in client.subscribeGroups() {
+                        tags = fetched.map(\.tag)
+                        break
+                    }
+                } catch {
+                    self.presentToast("获取策略组失败：\(error.localizedDescription)")
+                    return
+                }
+            }
+            guard !tags.isEmpty else { return }
+            for tag in tags {
+                self.testingGroupTags.insert(tag)
+            }
+            defer {
+                for tag in tags {
+                    self.testingGroupTags.remove(tag)
+                }
+            }
+            await withTaskGroup(of: Void.self) { taskGroup in
+                for tag in tags {
+                    taskGroup.addTask {
+                        try? await client.urlTest(outboundTag: tag)
+                    }
+                }
+            }
+        }
+    }
+
+    public func closeConnection(id: String) {
+        guard let client else { return }
+        Task {
+            do {
+                try await client.closeConnection(id: id)
+            } catch {
+                self.presentToast("断开连接失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func closeAllConnections() {
+        guard let client else { return }
+        Task {
+            do {
+                try await client.closeAllConnections()
+            } catch {
+                self.presentToast("断开全部连接失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func setTailscaleExitNode(endpointTag: String, stableID: String) {
+        guard let client else { return }
+        Task {
+            do {
+                try await client.setTailscaleExitNode(endpointTag: endpointTag, stableID: stableID)
+            } catch {
+                self.presentToast("切换出口节点失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func tailscaleLogout(endpointTag: String) {
+        guard let client else { return }
+        Task {
+            do {
+                try await client.tailscaleLogout(endpointTag: endpointTag)
+            } catch {
+                self.presentToast("退出 Tailscale 失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func startTailscalePing(
+        endpointTag: String,
+        peerIP: String
+    ) -> AsyncThrowingStream<TailscalePingResponse, Error>? {
+        client?.startTailscalePing(endpointTag: endpointTag, peerIP: peerIP)
+    }
+
+    public func dismissToast() {
+        toastClearTask?.cancel()
+        toastClearTask = nil
+        toastError = nil
+    }
+
+    public func presentToast(_ message: String) {
+        toastError = message
+        toastClearTask?.cancel()
+        toastClearTask = Task {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            if !Task.isCancelled {
+                self.toastError = nil
+            }
+        }
+    }
+
+    // MARK: - Connection Lifecycle
+    private func connectActiveServer() {
+        stopAllTasks()
+        client?.invalidate()
+        client = nil
+        generation &+= 1
+        let currentGen = generation
+
+        resetRuntimeState()
+
+        guard let server = activeServer else {
+            connectionPhase = .noServer
+            notifyMenuBar()
+            return
+        }
+
+        connectionPhase = .connecting
+        let newClient = DaemonClient(server: server, language: "zh-CN")
+        self.client = newClient
+        notifyMenuBar()
+
+        startServiceStatusLoop(client: newClient, gen: currentGen)
+        startStatusLoop(client: newClient, gen: currentGen)
+        startClashModeLoop(client: newClient, gen: currentGen)
+        updateOnDemandStreams()
+    }
+
+    private func resetRuntimeState() {
+        serverVersion = nil
+        serviceStatus = nil
+        status = nil
+        uplinkHistory = []
+        downlinkHistory = []
+        clashModeList = []
+        currentClashMode = ""
+        clashModeLoaded = false
+        pendingClashMode = nil
+        groups = []
+        groupsLoaded = false
+        groupsError = nil
+        pendingSelections = [:]
+        expandedGroupTags = []
+        connectionRows = [:]
+        connectionsLoaded = false
+        connectionsError = nil
+        connectionsUnsupported = false
+        tailscaleEndpoints = []
+        tailscaleLoaded = false
+        tailscaleError = nil
+        tailscaleUnsupported = false
+        testingGroupTags = []
+        testingAllGroups = false
+    }
+
+    private func stopAllTasks() {
+        serviceStatusTask?.cancel()
+        serviceStatusTask = nil
+        statusTask?.cancel()
+        statusTask = nil
+        clashModeTask?.cancel()
+        clashModeTask = nil
+        versionTask?.cancel()
+        versionTask = nil
+        stopOnDemandStreams()
+    }
+
+    private func stopOnDemandStreams() {
+        groupsTask?.cancel()
+        groupsTask = nil
+        connectionsTask?.cancel()
+        connectionsTask = nil
+        tailscaleTask?.cancel()
+        tailscaleTask = nil
+    }
+
+    private func updateOnDemandStreams() {
+        guard let client, isPopoverVisible, isServiceStarted else {
+            stopOnDemandStreams()
+            return
+        }
+        let currentGen = generation
+
+        // Keep groups stream active while popover is visible (both overview & groups benefit)
+        if groupsTask == nil {
+            startGroupsLoop(client: client, gen: currentGen)
+        }
+
+        // Only stream connections when user is actively on the Connections tab
+        if selectedTab == .connections {
+            if connectionsTask == nil {
+                startConnectionsLoop(client: client, gen: currentGen)
+            }
+        } else {
+            connectionsTask?.cancel()
+            connectionsTask = nil
+        }
+
+        // Only stream Tailscale status when user is actively on the Tailscale tab
+        if selectedTab == .tailscale {
+            if tailscaleTask == nil {
+                startTailscaleLoop(client: client, gen: currentGen)
+            }
+        } else {
+            tailscaleTask?.cancel()
+            tailscaleTask = nil
+        }
+    }
+
+    // MARK: - Stream Loops
+    private func startServiceStatusLoop(client: DaemonClient, gen: UInt64) {
+        serviceStatusTask?.cancel()
+        serviceStatusTask = Task { [weak self] in
+            var attempt = 0
+            while !Task.isCancelled {
+                do {
+                    for try await message in client.subscribeServiceStatus() {
+                        guard let self, self.generation == gen else { return }
+                        attempt = 0
+                        let wasStarted = self.isServiceStarted
+                        let wasConnected = self.connectionPhase.isConnected
+                        self.connectionPhase = .connected
+                        self.serviceStatus = message
+                        if !wasConnected {
+                            self.fetchServerVersionOnce(client: client, gen: gen)
+                        }
+                        if message.status == .started && !wasStarted {
+                            self.updateOnDemandStreams()
+                            self.restartClashModeIfNeeded(client: client, gen: gen)
+                        } else if message.status != .started && wasStarted {
+                            self.stopOnDemandStreams()
+                            self.status = nil
+                        }
+                        self.notifyMenuBar()
+                    }
+                    guard let self, self.generation == gen else { return }
+                    self.connectionPhase = .error(message: "连接已关闭，正在重试…", isTerminal: false)
+                    self.notifyMenuBar()
+                } catch {
+                    if Task.isCancelled { return }
+                    guard let self, self.generation == gen else { return }
+                    let (msg, terminal) = Self.describeError(error)
+                    self.connectionPhase = .error(message: msg, isTerminal: terminal)
+                    self.status = nil
+                    self.stopOnDemandStreams()
+                    self.notifyMenuBar()
+                    if terminal {
+                        return
+                    }
+                }
+                attempt += 1
+                let delaySec = min(attempt, 5)
+                try? await Task.sleep(nanoseconds: UInt64(delaySec) * 1_000_000_000)
+            }
+        }
+    }
+
+    private func fetchServerVersionOnce(client: DaemonClient, gen: UInt64) {
+        guard serverVersion == nil else { return }
+        versionTask?.cancel()
+        versionTask = Task { [weak self] in
+            if let version = try? await client.getVersion(timeout: 8) {
+                guard let self, self.generation == gen else { return }
+                self.serverVersion = version
+            }
+        }
+    }
+
+    private func startStatusLoop(client: DaemonClient, gen: UInt64) {
+        statusTask?.cancel()
+        statusTask = Task { [weak self] in
+            var attempt = 0
+            while !Task.isCancelled {
+                do {
+                    for try await message in client.subscribeStatus() {
+                        guard let self, self.generation == gen else { return }
+                        attempt = 0
+                        self.status = message
+                        self.uplinkHistory = Self.appendHistory(self.uplinkHistory, message.uplink)
+                        self.downlinkHistory = Self.appendHistory(self.downlinkHistory, message.downlink)
+                        self.notifyMenuBar()
+                    }
+                } catch {
+                    if Task.isCancelled { return }
+                    let (_, terminal) = Self.describeError(error)
+                    if terminal { return }
+                }
+                attempt += 1
+                let delaySec = min(attempt, 5)
+                try? await Task.sleep(nanoseconds: UInt64(delaySec) * 1_000_000_000)
+            }
+        }
+    }
+
+    private func startClashModeLoop(client: DaemonClient, gen: UInt64) {
+        clashModeTask?.cancel()
+        clashModeTask = Task { [weak self] in
+            var attempt = 0
+            while !Task.isCancelled {
+                do {
+                    let initial = try await client.getClashModeStatus(timeout: 10)
+                    guard let self, self.generation == gen else { return }
+                    attempt = 0
+                    self.clashModeList = initial.modeList
+                    self.currentClashMode = initial.currentMode
+                    self.pendingClashMode = nil
+                    self.clashModeLoaded = true
+
+                    for try await mode in client.subscribeClashMode() {
+                        guard self.generation == gen else { return }
+                        self.currentClashMode = mode
+                        if self.pendingClashMode == mode {
+                            self.pendingClashMode = nil
+                        }
+                    }
+                } catch {
+                    if Task.isCancelled { return }
+                    let (_, terminal) = Self.describeError(error)
+                    if terminal { return }
+                }
+                attempt += 1
+                let delaySec = min(attempt, 5)
+                try? await Task.sleep(nanoseconds: UInt64(delaySec) * 1_000_000_000)
+            }
+        }
+    }
+
+    private func restartClashModeIfNeeded(client: DaemonClient, gen: UInt64) {
+        if clashModeList.isEmpty {
+            startClashModeLoop(client: client, gen: gen)
+        }
+    }
+
+    private func startGroupsLoop(client: DaemonClient, gen: UInt64) {
+        groupsTask?.cancel()
+        groupsTask = Task { [weak self] in
+            var attempt = 0
+            while !Task.isCancelled {
+                do {
+                    for try await fetched in client.subscribeGroups() {
+                        guard let self, self.generation == gen else { return }
+                        attempt = 0
+                        self.groups = fetched
+                        self.groupsLoaded = true
+                        self.groupsError = nil
+                        for group in fetched {
+                            if self.pendingSelections[group.tag] == group.selected {
+                                self.pendingSelections.removeValue(forKey: group.tag)
+                            }
+                        }
+                    }
+                } catch {
+                    if Task.isCancelled { return }
+                    guard let self, self.generation == gen else { return }
+                    let (msg, terminal) = Self.describeError(error)
+                    self.groupsError = msg
+                    if terminal { return }
+                }
+                attempt += 1
+                let delaySec = min(attempt, 5)
+                try? await Task.sleep(nanoseconds: UInt64(delaySec) * 1_000_000_000)
+            }
+        }
+    }
+
+    private func startConnectionsLoop(client: DaemonClient, gen: UInt64) {
+        connectionsTask?.cancel()
+        connectionsTask = Task { [weak self] in
+            var attempt = 0
+            while !Task.isCancelled {
+                if let self, self.generation == gen {
+                    self.connectionRows = [:]
+                    self.connectionsLoaded = false
+                    self.connectionsError = nil
+                    self.connectionsUnsupported = false
+                }
+                do {
+                    for try await batch in client.subscribeConnections() {
+                        guard let self, self.generation == gen else { return }
+                        attempt = 0
+                        self.applyConnectionEvents(batch)
+                        self.connectionsLoaded = true
+                        self.connectionsError = nil
+                        self.connectionsUnsupported = false
+                    }
+                } catch {
+                    if Task.isCancelled { return }
+                    guard let self, self.generation == gen else { return }
+                    let (msg, terminal) = Self.describeError(error)
+                    if let grpcErr = error as? GRPCWebError, grpcErr.grpcCode == .unimplemented {
+                        self.connectionsUnsupported = true
+                    }
+                    self.connectionsError = msg
+                    if terminal { return }
+                }
+                attempt += 1
+                let delaySec = min(attempt, 5)
+                try? await Task.sleep(nanoseconds: UInt64(delaySec) * 1_000_000_000)
+            }
+        }
+    }
+
+    private func startTailscaleLoop(client: DaemonClient, gen: UInt64) {
+        tailscaleTask?.cancel()
+        tailscaleTask = Task { [weak self] in
+            var attempt = 0
+            while !Task.isCancelled {
+                do {
+                    for try await endpoints in client.subscribeTailscaleStatus() {
+                        guard let self, self.generation == gen else { return }
+                        attempt = 0
+                        self.tailscaleEndpoints = endpoints
+                        self.tailscaleLoaded = true
+                        self.tailscaleError = nil
+                        self.tailscaleUnsupported = false
+                    }
+                } catch {
+                    if Task.isCancelled { return }
+                    guard let self, self.generation == gen else { return }
+                    let (msg, terminal) = Self.describeError(error)
+                    if let grpcErr = error as? GRPCWebError, grpcErr.grpcCode == .unimplemented {
+                        self.tailscaleUnsupported = true
+                    }
+                    self.tailscaleError = msg
+                    if terminal { return }
+                }
+                attempt += 1
+                let delaySec = min(attempt, 5)
+                try? await Task.sleep(nanoseconds: UInt64(delaySec) * 1_000_000_000)
+            }
+        }
+    }
+
+    private func applyConnectionEvents(_ batch: ConnectionEventsMessage) {
+        var rows = batch.reset ? [:] : connectionRows
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        for event in batch.events {
+            switch event.type {
+            case .new:
+                guard let conn = event.connection else { continue }
+                rows[event.id] = ConnectionRow(
+                    connection: conn,
+                    uplinkRate: 0,
+                    downlinkRate: 0,
+                    uplinkTotal: conn.uplinkTotal,
+                    downlinkTotal: conn.downlinkTotal,
+                    closedAt: conn.closedAt > 0 ? conn.closedAt : nil
+                )
+            case .update:
+                guard var row = rows[event.id] else { continue }
+                row.uplinkRate = event.uplinkDelta
+                row.downlinkRate = event.downlinkDelta
+                row.uplinkTotal += event.uplinkDelta
+                row.downlinkTotal += event.downlinkDelta
+                rows[event.id] = row
+            case .closed:
+                let closedAt = event.closedAt > 0 ? event.closedAt : nowMs
+                if let conn = event.connection {
+                    rows[event.id] = ConnectionRow(
+                        connection: conn,
+                        uplinkRate: 0,
+                        downlinkRate: 0,
+                        uplinkTotal: conn.uplinkTotal,
+                        downlinkTotal: conn.downlinkTotal,
+                        closedAt: closedAt
+                    )
+                } else if var row = rows[event.id] {
+                    row.uplinkRate = 0
+                    row.downlinkRate = 0
+                    row.closedAt = closedAt
+                    rows[event.id] = row
+                }
+            }
+        }
+        Self.pruneClosedRows(&rows)
+        connectionRows = rows
+    }
+
+    private static func pruneClosedRows(_ rows: inout [String: ConnectionRow]) {
+        let closedEntries = rows.compactMap { (id, row) -> (String, Int64)? in
+            guard let closedAt = row.closedAt else { return nil }
+            return (id, closedAt)
+        }
+        guard closedEntries.count > closedConnectionsMax else { return }
+        let sorted = closedEntries.sorted { $0.1 < $1.1 }
+        let toRemove = sorted.count - closedConnectionsMax
+        for idx in 0..<toRemove {
+            rows.removeValue(forKey: sorted[idx].0)
+        }
+    }
+
+    private static func appendHistory(_ history: [Int64], _ value: Int64) -> [Int64] {
+        var next = history
+        next.append(max(0, value))
+        if next.count > statusHistoryLength {
+            next.removeFirst(next.count - statusHistoryLength)
+        }
+        return next
+    }
+
+    private static func describeError(_ error: Error) -> (String, Bool) {
+        if let grpc = error as? GRPCWebError {
+            return (grpc.localizedDescription, grpc.isTerminal)
+        }
+        return (error.localizedDescription, false)
+    }
+
+    private func persistServers() {
+        do {
+            try store.save(ServersFileState(servers: servers, activeId: activeServerId))
+        } catch {
+            presentToast("保存实例配置失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func notifyMenuBar() {
+        onMenuBarNeedsRefresh?()
+    }
+
+    // MARK: - Sleep/Wake & Network Change Resilience
+    private func installSystemObservers() {
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.activeServer != nil else { return }
+                self.reconnectNow()
+            }
+        }
+
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let status = path.status
+            Task { @MainActor in
+                guard let self else { return }
+                let previous = self.lastPathStatus
+                self.lastPathStatus = status
+                if previous != nil && previous != status && status == .satisfied && self.activeServer != nil {
+                    self.reconnectNow()
+                }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "com.rick.singbox-widget.netmonitor", qos: .utility))
+        self.pathMonitor = monitor
+    }
+}
