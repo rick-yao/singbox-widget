@@ -27,6 +27,11 @@ struct PopoverRootView: View {
         }
         .frame(width: 364, height: 500)
         .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+        )
     }
 
     private var headerBar: some View {
@@ -69,6 +74,7 @@ struct PopoverRootView: View {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(Color.primary.opacity(0.06))
                 )
+                .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
             .fixedSize(horizontal: false, vertical: true)
@@ -93,6 +99,7 @@ struct PopoverRootView: View {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .fill(Color.primary.opacity(0.05))
                     )
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("重新连接当前实例")
@@ -106,6 +113,7 @@ struct PopoverRootView: View {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .fill(Color.primary.opacity(0.05))
                     )
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("实例与偏好设置")
@@ -157,8 +165,9 @@ struct PopoverRootView: View {
                     .padding(.horizontal, 4)
                     .background(
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(isSelected ? Color.accentColor.opacity(0.16) : Color.clear)
+                            .fill(isSelected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.001))
                     )
+                    .contentShape(Rectangle())
                     .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                 }
                 .buttonStyle(.plain)
@@ -298,6 +307,7 @@ struct PopoverRootView: View {
             .buttonStyle(.plain)
             .font(.system(size: 10.5))
             .foregroundStyle(.secondary)
+            .contentShape(Rectangle())
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)

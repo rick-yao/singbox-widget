@@ -113,6 +113,7 @@ struct OverviewTabView: View {
                                         .fill(selected ? Color.accentColor : Color.primary.opacity(0.05))
                                 )
                                 .foregroundStyle(selected ? Color.white : Color.primary)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -202,6 +203,7 @@ struct OverviewTabView: View {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color.primary.opacity(0.06))
                 )
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(appState.testingAllGroups)
@@ -222,6 +224,7 @@ struct OverviewTabView: View {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color.red.opacity(0.1))
                 )
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }

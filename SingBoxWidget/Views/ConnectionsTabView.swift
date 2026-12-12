@@ -112,6 +112,7 @@ struct ConnectionsTabView: View {
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
                                 .fill(Color.red.opacity(0.1))
                         )
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("关闭全部活跃连接")
@@ -310,6 +311,7 @@ private struct ConnectionRowCard: View {
                             Circle()
                                 .fill(Color.primary.opacity(0.06))
                         )
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .help("关闭此连接")
@@ -346,6 +348,8 @@ private struct ConnectionDetailView: View {
                         Text("连接列表")
                             .font(.system(size: 12, weight: .medium))
                     }
+                    .padding(.vertical, 2)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
@@ -418,6 +422,7 @@ private struct ConnectionDetailView: View {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .fill(Color.red.opacity(0.1))
                             )
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }

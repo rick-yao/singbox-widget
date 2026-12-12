@@ -298,6 +298,7 @@ struct TailscaleTabView: View {
                                         .fill(Color.accentColor.opacity(0.15))
                                 )
                                 .foregroundStyle(Color.accentColor)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
@@ -313,6 +314,7 @@ struct TailscaleTabView: View {
                                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                                         .fill(Color.primary.opacity(0.06))
                                 )
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("复制认证链接")
@@ -497,6 +499,8 @@ private struct TailscalePeerDetailView: View {
                         Text("Tailscale")
                             .font(.system(size: 12, weight: .medium))
                     }
+                    .padding(.vertical, 2)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
@@ -584,6 +588,7 @@ private struct TailscalePeerDetailView: View {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .fill(Color.red.opacity(0.1))
                             )
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .alert("确认退出 Tailscale？", isPresented: $confirmingLogout) {
@@ -710,6 +715,7 @@ private struct TailscalePingCardView: View {
                                 .fill(isRunning ? Color.red.opacity(0.14) : Color.accentColor.opacity(0.14))
                         )
                         .foregroundStyle(isRunning ? Color.red : Color.accentColor)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

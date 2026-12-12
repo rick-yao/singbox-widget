@@ -75,6 +75,7 @@ struct GroupsTabView: View {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(Color.primary.opacity(0.06))
                 )
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(appState.testingAllGroups || appState.groups.isEmpty)
@@ -181,21 +182,20 @@ private struct GroupCardView: View {
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if !expanded && !selectedTag.isEmpty {
+                        Text(selectedTag)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(Color.accentColor)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: 110, alignment: .trailing)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-
-            Spacer(minLength: 4)
-
-            if !expanded && !selectedTag.isEmpty {
-                Text(selectedTag)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: 110, alignment: .trailing)
-            }
 
             PillBadge(text: "\(group.items.count)")
 
@@ -331,6 +331,7 @@ private struct NodeCellView: View {
                         lineWidth: isSelected ? 1 : 0.5
                     )
             )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("\(item.tag) · \(SingBoxFormatters.proxyDisplayType(item.type))" + (item.urlTestDelay > 0 ? " (\(item.urlTestDelay)ms)" : ""))

@@ -2,27 +2,59 @@ import AppKit
 import os
 import SwiftUI
 
+private final class MenuBarPanel: NSPanel {
+    init(contentRect: NSRect) {
+        super.init(
+            contentRect: contentRect,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        isFloatingPanel = true
+        level = .popUpMenu
+        collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        isMovable = false
+        hidesOnDeactivate = false
+        becomesKeyOnlyIfNeeded = false
+        isReleasedWhenClosed = false
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+}
+
 @MainActor
-final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
+final class StatusBarController: NSObject, NSWindowDelegate {
     private static let logger = Logger(subsystem: "com.rick.singbox-widget", category: "StatusBar")
     private static let itemSize = NSSize(width: 74, height: 22)
     private static let compactItemSize = NSSize(width: 24, height: 22)
+    private static let panelSize = NSSize(width: 364, height: 500)
 
     private let appState: AppState
     private let statusItem: NSStatusItem
-    private let popover: NSPopover
+    private let panel: MenuBarPanel
     private var settingsWindow: NSWindow?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
+    private var isPanelShown: Bool = false
 
     init(appState: AppState) {
         self.appState = appState
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        self.popover = NSPopover()
+        self.panel = MenuBarPanel(contentRect: NSRect(origin: .zero, size: Self.panelSize))
         super.init()
 
         setupStatusButton()
-        setupPopover()
+        setupPanel()
 
         appState.onMenuBarNeedsRefresh = { [weak self] in
             self?.refreshMenuBar()
@@ -31,7 +63,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     }
 
     func shutdown() {
-        removePopoverMonitors()
+        removePanelMonitors()
     }
 
     private func setupStatusButton() {
@@ -52,12 +84,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         }
     }
 
-    private func setupPopover() {
-        popover.contentSize = NSSize(width: 364, height: 500)
-        popover.behavior = .applicationDefined
-        popover.animates = true
-        popover.delegate = self
-
+    private func setupPanel() {
         let rootView = PopoverRootView(
             appState: appState,
             onOpenSettings: { [weak self] in
@@ -67,7 +94,14 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
                 NSApp.terminate(nil)
             }
         )
-        popover.contentViewController = NSHostingController(rootView: rootView)
+        let hostingView = FirstMouseHostingView(rootView: rootView)
+        hostingView.frame = NSRect(origin: .zero, size: Self.panelSize)
+        hostingView.wantsLayer = true
+        hostingView.layer?.cornerRadius = 14
+        hostingView.layer?.masksToBounds = true
+        panel.contentView = hostingView
+        panel.setContentSize(Self.panelSize)
+        panel.delegate = self
     }
 
     func refreshMenuBar() {
@@ -117,7 +151,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     }
 
     func togglePopover() {
-        if popover.isShown {
+        if isPanelShown {
             closePopover()
         } else {
             showPopover()
@@ -125,21 +159,22 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     }
 
     func showPopover() {
-        guard let button = statusItem.button else { return }
-        if popover.isShown {
-            popover.contentViewController?.view.window?.makeKeyAndOrderFront(nil)
-            return
+        positionPanelBelowStatusItem()
+        if !isPanelShown {
+            isPanelShown = true
+            appState.setPopoverVisible(true)
         }
-        Self.logger.info("showPopover bounds=\(NSStringFromRect(button.bounds))")
-        NSApp.activate(ignoringOtherApps: true)
-        let fallbackSize = appState.hideMenuBarSpeed ? Self.compactItemSize : Self.itemSize
-        let anchorRect = button.bounds.isEmpty ? NSRect(origin: .zero, size: fallbackSize) : button.bounds
-        popover.show(relativeTo: anchorRect, of: button, preferredEdge: .minY)
-        if let popoverWindow = popover.contentViewController?.view.window {
-            popoverWindow.collectionBehavior.insert(.moveToActiveSpace)
-            popoverWindow.makeKeyAndOrderFront(nil)
+        panel.orderFrontRegardless()
+        panel.makeKeyAndOrderFront(nil)
+        // Clear any accidental initial TextField focus so tab/button clicks are never intercepted.
+        panel.makeFirstResponder(panel.contentView)
+
+        // Install outside-click monitor on the next run-loop turn so the opening click itself
+        // can never race and immediately dismiss the panel.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isPanelShown else { return }
+            self.installPanelMonitors()
         }
-        installPopoverMonitors()
     }
 
     func closePopover() {
@@ -147,12 +182,46 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     }
 
     private func closePopoverInternal(cancelSession: Bool) {
-        removePopoverMonitors()
-        if popover.isShown {
-            popover.performClose(nil)
+        removePanelMonitors()
+        if isPanelShown || panel.isVisible {
+            isPanelShown = false
+            panel.orderOut(nil)
+            appState.setPopoverVisible(false)
         }
         if cancelSession, #available(macOS 27.0, *) {
             statusItem.expandedInterfaceSession?.cancel()
+        }
+    }
+
+    private func positionPanelBelowStatusItem() {
+        let size = Self.panelSize
+        let margin: CGFloat = 8
+        let gap: CGFloat = 6
+
+        if let button = statusItem.button, let buttonWindow = button.window {
+            let rectInWindow = button.convert(button.bounds, to: nil)
+            let screenRect = buttonWindow.convertToScreen(rectInWindow)
+            let screen = buttonWindow.screen
+                ?? NSScreen.screens.first(where: { $0.frame.intersects(screenRect) })
+                ?? NSScreen.main
+
+            if let visibleFrame = screen?.visibleFrame, !screenRect.isEmpty {
+                var x = screenRect.midX - size.width / 2.0
+                x = max(visibleFrame.minX + margin, min(x, visibleFrame.maxX - size.width - margin))
+
+                let topAnchor = min(screenRect.minY, visibleFrame.maxY)
+                var y = topAnchor - size.height - gap
+                y = max(visibleFrame.minY + margin, y)
+
+                panel.setFrame(NSRect(origin: NSPoint(x: round(x), y: round(y)), size: size), display: true)
+                return
+            }
+        }
+
+        if let visibleFrame = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
+            let x = visibleFrame.maxX - size.width - margin
+            let y = visibleFrame.maxY - size.height - gap
+            panel.setFrame(NSRect(origin: NSPoint(x: round(x), y: round(y)), size: size), display: true)
         }
     }
 
@@ -189,18 +258,31 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
-    // MARK: - Popover Dismiss Monitors
-    private func installPopoverMonitors() {
-        removePopoverMonitors()
+    // MARK: - Panel Dismiss Monitors
+    private func installPanelMonitors() {
+        removePanelMonitors()
         globalClickMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown]
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.closePopover()
+                guard let self, self.isPanelShown else { return }
+                let mouseLocation = NSEvent.mouseLocation
+                if self.panel.frame.contains(mouseLocation) {
+                    return
+                }
+                // Let the status item itself handle clicks directly on the menu bar icon
+                // to avoid racing with macOS 27 expandedInterfaceSession toggling.
+                if let button = self.statusItem.button, let buttonWindow = button.window {
+                    let buttonScreenRect = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
+                    if buttonScreenRect.contains(mouseLocation) {
+                        return
+                    }
+                }
+                self.closePopover()
             }
         }
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 53, let self, self.popover.isShown {
+            if event.keyCode == 53, let self, self.isPanelShown {
                 self.closePopover()
                 return nil
             }
@@ -208,7 +290,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         }
     }
 
-    private func removePopoverMonitors() {
+    private func removePanelMonitors() {
         if let globalClickMonitor {
             NSEvent.removeMonitor(globalClickMonitor)
             self.globalClickMonitor = nil
@@ -383,16 +465,6 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
 
     @objc private func menuQuit() {
         NSApp.terminate(nil)
-    }
-
-    // MARK: - NSPopoverDelegate
-    func popoverDidShow(_ notification: Notification) {
-        appState.setPopoverVisible(true)
-    }
-
-    func popoverDidClose(_ notification: Notification) {
-        removePopoverMonitors()
-        appState.setPopoverVisible(false)
     }
 
     // MARK: - Native Menu Bar Rendering (No Custom Subviews)
