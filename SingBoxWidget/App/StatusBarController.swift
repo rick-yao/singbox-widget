@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import os
 import SwiftUI
 
@@ -49,15 +50,24 @@ final class StatusBarController: NSObject, NSWindowDelegate {
 
     private let appState: AppState
     private let statusItem: NSStatusItem
-    private let panel: MenuBarPanel
+    private var panel: MenuBarPanel?
+    private var panelTeardownWorkItem: DispatchWorkItem?
     private var settingsWindow: NSWindow?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
     private var isPanelShown: Bool = false
     private var lastMenuBarSnapshot: MenuBarSnapshot?
 
-    private static let baseBoxSymbol: NSImage? = {
+    private static let activeBoxSymbol: NSImage? = {
         let config = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .medium)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [.labelColor]))
+        return NSImage(systemSymbolName: "shippingbox.fill", accessibilityDescription: "SingBox")?
+            .withSymbolConfiguration(config)
+    }()
+
+    private static let dimmedBoxSymbol: NSImage? = {
+        let config = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .medium)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [.labelColor.withAlphaComponent(0.55)]))
         return NSImage(systemSymbolName: "shippingbox.fill", accessibilityDescription: "SingBox")?
             .withSymbolConfiguration(config)
     }()
@@ -73,11 +83,9 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     init(appState: AppState) {
         self.appState = appState
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        self.panel = MenuBarPanel(contentRect: NSRect(origin: .zero, size: Self.panelSize))
         super.init()
 
         setupStatusButton()
-        setupPanel()
 
         appState.onMenuBarNeedsRefresh = { [weak self] in
             self?.refreshMenuBar()
@@ -86,7 +94,10 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     }
 
     func shutdown() {
+        panelTeardownWorkItem?.cancel()
+        panelTeardownWorkItem = nil
         removePanelMonitors()
+        teardownPanel()
     }
 
     private func setupStatusButton() {
@@ -107,7 +118,14 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         }
     }
 
-    private func setupPanel() {
+    private func ensurePanel() -> MenuBarPanel {
+        panelTeardownWorkItem?.cancel()
+        panelTeardownWorkItem = nil
+        if let existing = panel {
+            return existing
+        }
+
+        let newPanel = MenuBarPanel(contentRect: NSRect(origin: .zero, size: Self.panelSize))
         let rootView = PopoverRootView(
             appState: appState,
             onOpenSettings: { [weak self] in
@@ -123,9 +141,35 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         hostingView.layer?.cornerRadius = 18
         hostingView.layer?.cornerCurve = .continuous
         hostingView.layer?.masksToBounds = true
-        panel.contentView = hostingView
-        panel.setContentSize(Self.panelSize)
-        panel.delegate = self
+        newPanel.contentView = hostingView
+        newPanel.setContentSize(Self.panelSize)
+        newPanel.delegate = self
+        self.panel = newPanel
+        return newPanel
+    }
+
+    private func schedulePanelTeardown() {
+        panelTeardownWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            Task { @MainActor in
+                guard let self, !self.isPanelShown else { return }
+                self.teardownPanel()
+            }
+        }
+        panelTeardownWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: work)
+    }
+
+    private func teardownPanel() {
+        guard let existing = panel else { return }
+        existing.delegate = nil
+        existing.orderOut(nil)
+        existing.contentView = nil
+        existing.close()
+        self.panel = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            malloc_zone_pressure_relief(nil, 0)
+        }
     }
 
     func refreshMenuBar() {
@@ -205,7 +249,8 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     }
 
     func showPopover() {
-        positionPanelBelowStatusItem()
+        let panel = ensurePanel()
+        positionPanelBelowStatusItem(panel)
         if !isPanelShown {
             isPanelShown = true
             appState.setPopoverVisible(true)
@@ -229,17 +274,18 @@ final class StatusBarController: NSObject, NSWindowDelegate {
 
     private func closePopoverInternal(cancelSession: Bool) {
         removePanelMonitors()
-        if isPanelShown || panel.isVisible {
+        if isPanelShown || (panel?.isVisible ?? false) {
             isPanelShown = false
-            panel.orderOut(nil)
+            panel?.orderOut(nil)
             appState.setPopoverVisible(false)
+            schedulePanelTeardown()
         }
         if cancelSession, #available(macOS 27.0, *) {
             statusItem.expandedInterfaceSession?.cancel()
         }
     }
 
-    private func positionPanelBelowStatusItem() {
+    private func positionPanelBelowStatusItem(_ panel: MenuBarPanel) {
         let size = Self.panelSize
         let margin: CGFloat = 8
         let gap: CGFloat = 6
@@ -315,7 +361,11 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         if let closedWindow = notification.object as? NSWindow, closedWindow === settingsWindow {
             closedWindow.delegate = nil
+            closedWindow.contentViewController = nil
             settingsWindow = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                malloc_zone_pressure_relief(nil, 0)
+            }
         }
     }
 
@@ -328,7 +378,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             Task { @MainActor in
                 guard let self, self.isPanelShown else { return }
                 let mouseLocation = NSEvent.mouseLocation
-                if self.panel.frame.contains(mouseLocation) {
+                if let panel = self.panel, panel.frame.contains(mouseLocation) {
                     return
                 }
                 // Let the status item itself handle clicks directly on the menu bar icon
@@ -537,27 +587,19 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     ) -> NSImage {
         let size = hideSpeed ? compactItemSize : itemSize
         let image = NSImage(size: size, flipped: false) { _ in
-            // 1. Draw monochrome box symbol using dynamic labelColor (adapts to Light/Dark menu bar)
+            // 1. Draw monochrome box symbol directly with pre-configured dynamic palette (no nested NSImage!)
             var iconRightEdge: CGFloat = hideSpeed ? 18.0 : 17.0
-            if let baseSymbol = Self.baseBoxSymbol {
-                let tinted = NSImage(size: baseSymbol.size, flipped: false) { symRect in
-                    baseSymbol.draw(in: symRect)
-                    let tint = indicator == .noServer
-                        ? NSColor.labelColor.withAlphaComponent(0.55)
-                        : NSColor.labelColor
-                    tint.set()
-                    symRect.fill(using: .sourceAtop)
-                    return true
-                }
-                let iconX = hideSpeed ? (size.width - baseSymbol.size.width) / 2.0 : 3.0
-                let iconY = (size.height - baseSymbol.size.height) / 2.0
-                iconRightEdge = iconX + baseSymbol.size.width
-                tinted.draw(
+            let symbol = (indicator == .noServer) ? Self.dimmedBoxSymbol : Self.activeBoxSymbol
+            if let symbol {
+                let iconX = hideSpeed ? (size.width - symbol.size.width) / 2.0 : 3.0
+                let iconY = (size.height - symbol.size.height) / 2.0
+                iconRightEdge = iconX + symbol.size.width
+                symbol.draw(
                     in: NSRect(
                         x: iconX,
                         y: iconY,
-                        width: baseSymbol.size.width,
-                        height: baseSymbol.size.height
+                        width: symbol.size.width,
+                        height: symbol.size.height
                     )
                 )
             }

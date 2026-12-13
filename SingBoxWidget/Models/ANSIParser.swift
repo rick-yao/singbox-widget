@@ -102,7 +102,7 @@ public enum ANSIParser {
 
     private final class RenderCache: @unchecked Sendable {
         private let lock = OSAllocatedUnfairLock<[RenderCacheKey: AttributedString]>(initialState: [:])
-        private let maxEntries = 2048
+        private let maxEntries = 256
 
         func get(_ key: RenderCacheKey) -> AttributedString? {
             lock.withLock { $0[key] }
@@ -111,14 +111,24 @@ public enum ANSIParser {
         func set(_ value: AttributedString, for key: RenderCacheKey) {
             lock.withLock { dict in
                 if dict.count >= maxEntries {
-                    dict.removeAll(keepingCapacity: true)
+                    dict.removeAll(keepingCapacity: false)
                 }
                 dict[key] = value
+            }
+        }
+
+        func clear() {
+            lock.withLock { dict in
+                dict.removeAll(keepingCapacity: false)
             }
         }
     }
 
     private static let renderCache = RenderCache()
+
+    public static func clearRenderCache() {
+        renderCache.clear()
+    }
 
     // MARK: - SIMD memchr + Zero-Intermediate-Buffer UTF-8 Strip
 

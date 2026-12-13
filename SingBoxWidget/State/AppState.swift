@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 import Network
 import Observation
@@ -65,8 +66,8 @@ public enum MenuBarStatusIndicator: Equatable, Sendable {
 @Observable
 public final class AppState {
     public static let statusHistoryLength = 30
-    public static let closedConnectionsMax = 1000
-    public static let maxLogEntries = 1000
+    public static let closedConnectionsMax = 300
+    public static let maxLogEntries = 500
 
     // MARK: - Stored Servers
     public private(set) var servers: [ServerConfig] = []
@@ -313,10 +314,12 @@ public final class AppState {
             if case .error(_, let isTerminal) = connectionPhase, !isTerminal {
                 reconnectNow()
             } else {
+                updateStatusStream()
                 updateOnDemandStreams()
             }
         } else {
-            stopOnDemandStreams()
+            stopOnDemandStreams(releaseData: true)
+            updateStatusStream()
         }
     }
 
@@ -412,6 +415,7 @@ public final class AppState {
         guard hideMenuBarSpeed != hide else { return }
         hideMenuBarSpeed = hide
         defaults.set(hide, forKey: Self.hideMenuBarSpeedKey)
+        updateStatusStream()
         notifyMenuBar()
     }
 
@@ -702,9 +706,29 @@ public final class AppState {
         notifyMenuBar()
 
         startServiceStatusLoop(client: newClient, gen: currentGen)
-        startStatusLoop(client: newClient, gen: currentGen)
+        updateStatusStream()
         startClashModeLoop(client: newClient, gen: currentGen)
         updateOnDemandStreams()
+    }
+
+    private func updateStatusStream() {
+        guard let client else {
+            statusTask?.cancel()
+            statusTask = nil
+            return
+        }
+        let needsStatus = isPopoverVisible || !hideMenuBarSpeed
+        if needsStatus {
+            if statusTask == nil {
+                startStatusLoop(client: client, gen: generation)
+            }
+        } else {
+            statusTask?.cancel()
+            statusTask = nil
+            status = nil
+            uplinkHistory.removeAll(keepingCapacity: false)
+            downlinkHistory.removeAll(keepingCapacity: false)
+        }
     }
 
     private func resetRuntimeState() {
@@ -756,10 +780,10 @@ public final class AppState {
         versionTask = nil
         warningsTask?.cancel()
         warningsTask = nil
-        stopOnDemandStreams()
+        stopOnDemandStreams(releaseData: true)
     }
 
-    private func stopOnDemandStreams() {
+    private func stopOnDemandStreams(releaseData: Bool = false) {
         groupsTask?.cancel()
         groupsTask = nil
         connectionsTask?.cancel()
@@ -770,58 +794,117 @@ public final class AppState {
         logsTask = nil
         outboundsTask?.cancel()
         outboundsTask = nil
+
+        if releaseData {
+            releaseGroupsData()
+            releaseConnectionsData()
+            releaseLogsData()
+            releaseOutboundsData()
+            releaseTailscaleData()
+            malloc_zone_pressure_relief(nil, 0)
+        }
+    }
+
+    private func releaseGroupsData() {
+        if !groups.isEmpty { groups.removeAll(keepingCapacity: false) }
+        groupsLoaded = false
+        groupsError = nil
+        if !expandedGroupTags.isEmpty { expandedGroupTags.removeAll(keepingCapacity: false) }
+    }
+
+    private func releaseConnectionsData() {
+        if !connectionRows.isEmpty { connectionRows.removeAll(keepingCapacity: false) }
+        activeConnectionCount = 0
+        closedConnectionCount = 0
+        connectionsLoaded = false
+        connectionsError = nil
+    }
+
+    private func releaseLogsData() {
+        if !logEntries.isEmpty { logEntries.removeAll(keepingCapacity: false) }
+        logsLoaded = false
+        logsError = nil
+        ANSIParser.clearRenderCache()
+    }
+
+    private func releaseOutboundsData() {
+        if !outbounds.isEmpty { outbounds.removeAll(keepingCapacity: false) }
+        outboundsLoaded = false
+        outboundsError = nil
+    }
+
+    private func releaseTailscaleData() {
+        if !tailscaleEndpoints.isEmpty { tailscaleEndpoints.removeAll(keepingCapacity: false) }
+        tailscaleLoaded = false
+        tailscaleError = nil
     }
 
     private func updateOnDemandStreams() {
         guard let client, isPopoverVisible, isServiceStarted else {
-            stopOnDemandStreams()
+            stopOnDemandStreams(releaseData: true)
             return
         }
         let currentGen = generation
+        var freedHeavyData = false
 
-        // Keep groups stream active while popover is visible (both overview & groups benefit)
-        if groupsTask == nil {
-            startGroupsLoop(client: client, gen: currentGen)
+        // Strictly single-tab on-demand streaming + immediate reclamation of inactive tab buffers
+        if selectedTab == .groups {
+            if groupsTask == nil {
+                startGroupsLoop(client: client, gen: currentGen)
+            }
+        } else if groupsTask != nil || !groups.isEmpty {
+            groupsTask?.cancel()
+            groupsTask = nil
+            releaseGroupsData()
+            freedHeavyData = true
         }
 
-        // Only stream connections when user is actively on the Connections tab
         if selectedTab == .connections {
             if connectionsTask == nil {
                 startConnectionsLoop(client: client, gen: currentGen)
             }
-        } else {
+        } else if connectionsTask != nil || !connectionRows.isEmpty {
             connectionsTask?.cancel()
             connectionsTask = nil
+            releaseConnectionsData()
+            freedHeavyData = true
         }
 
-        // Only stream logs when user is actively on the Logs tab
         if selectedTab == .logs {
             if logsTask == nil {
                 startLogsLoop(client: client, gen: currentGen)
             }
-        } else {
+        } else if logsTask != nil || !logEntries.isEmpty {
             logsTask?.cancel()
             logsTask = nil
+            releaseLogsData()
+            freedHeavyData = true
         }
 
-        // Only stream outbounds when user is actively on the Tools tab
         if selectedTab == .tools {
             if outboundsTask == nil {
                 startOutboundsLoop(client: client, gen: currentGen)
             }
-        } else {
+        } else if outboundsTask != nil || !outbounds.isEmpty {
             outboundsTask?.cancel()
             outboundsTask = nil
+            releaseOutboundsData()
+            freedHeavyData = true
         }
 
-        // Only stream Tailscale status when user is actively on the Tailscale tab
         if selectedTab == .tailscale {
             if tailscaleTask == nil {
                 startTailscaleLoop(client: client, gen: currentGen)
             }
-        } else {
+        } else if tailscaleTask != nil || !tailscaleEndpoints.isEmpty {
             tailscaleTask?.cancel()
             tailscaleTask = nil
+            releaseTailscaleData()
+            freedHeavyData = true
+        }
+
+        if freedHeavyData {
+            malloc_zone_pressure_relief(nil, 0)
         }
     }
 
@@ -843,11 +926,12 @@ public final class AppState {
                             self.fetchServerVersionOnce(client: client, gen: gen)
                         }
                         if message.status == .started && !wasStarted {
+                            self.updateStatusStream()
                             self.updateOnDemandStreams()
                             self.restartClashModeIfNeeded(client: client, gen: gen)
                             self.fetchDeprecatedWarningsOnce(client: client, gen: gen)
                         } else if message.status != .started && wasStarted {
-                            self.stopOnDemandStreams()
+                            self.stopOnDemandStreams(releaseData: true)
                             self.status = nil
                         }
                         self.notifyMenuBar()
@@ -861,7 +945,7 @@ public final class AppState {
                     let (msg, terminal) = Self.describeError(error)
                     self.connectionPhase = .error(message: msg, isTerminal: terminal)
                     self.status = nil
-                    self.stopOnDemandStreams()
+                    self.stopOnDemandStreams(releaseData: true)
                     self.notifyMenuBar()
                     if terminal {
                         return
