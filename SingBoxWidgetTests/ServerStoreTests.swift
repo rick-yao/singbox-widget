@@ -72,4 +72,44 @@ final class ServerStoreTests: XCTestCase {
         XCTAssertEqual(merged.servers.count, 2)
         XCTAssertEqual(merged.activeId, "local-1")
     }
+
+    @MainActor
+    func testConnectionPreferencesPersistAcrossAppStateRestarts() throws {
+        let suiteName = "com.rick.singbox-widget.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = ServerStore(fileURL: tempDir.appendingPathComponent("servers.json"))
+
+        // Fresh launch defaults to .active and .date
+        let firstLaunch = AppState(store: store, defaults: defaults)
+        XCTAssertEqual(firstLaunch.connectionStateFilter, .active)
+        XCTAssertEqual(firstLaunch.connectionSortMode, .date)
+
+        firstLaunch.setConnectionStateFilter(.closed)
+        firstLaunch.setConnectionSortMode(.trafficTotal)
+        firstLaunch.shutdown()
+
+        // Subsequent launch restores last selected options
+        let secondLaunch = AppState(store: store, defaults: defaults)
+        XCTAssertEqual(secondLaunch.connectionStateFilter, .closed)
+        XCTAssertEqual(secondLaunch.connectionSortMode, .trafficTotal)
+
+        secondLaunch.setConnectionStateFilter(.all)
+        secondLaunch.setConnectionSortMode(.traffic)
+        secondLaunch.shutdown()
+
+        let thirdLaunch = AppState(store: store, defaults: defaults)
+        XCTAssertEqual(thirdLaunch.connectionStateFilter, .all)
+        XCTAssertEqual(thirdLaunch.connectionSortMode, .traffic)
+        thirdLaunch.shutdown()
+
+        // Corrupted stored values safely fall back to defaults
+        defaults.set("invalid-filter", forKey: "connectionStateFilter")
+        defaults.set("invalid-sort", forKey: "connectionSortMode")
+        let fallbackLaunch = AppState(store: store, defaults: defaults)
+        XCTAssertEqual(fallbackLaunch.connectionStateFilter, .active)
+        XCTAssertEqual(fallbackLaunch.connectionSortMode, .date)
+        fallbackLaunch.shutdown()
+    }
 }

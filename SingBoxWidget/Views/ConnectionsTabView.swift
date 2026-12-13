@@ -4,12 +4,13 @@ struct ConnectionsTabView: View {
     let appState: AppState
 
     @Namespace private var filterNamespace
-    @State private var filter: ConnectionStateFilter = .active
-    @State private var sortMode: ConnectionSortMode = .date
     @State private var searchText: String = ""
     @State private var selectedConnectionId: String?
     @State private var sortHovered: Bool = false
     @Environment(\.colorScheme) private var colorScheme
+
+    private var filter: ConnectionStateFilter { appState.connectionStateFilter }
+    private var sortMode: ConnectionSortMode { appState.connectionSortMode }
 
     private static let displayLimit = 300
 
@@ -127,7 +128,7 @@ struct ConnectionsTabView: View {
                         let count = countForFilter(option, counts: counts)
                         Button {
                             withAnimation(.snappy(duration: 0.22, extraBounce: 0.04)) {
-                                filter = option
+                                appState.setConnectionStateFilter(option)
                             }
                         } label: {
                             HStack(spacing: 3.5) {
@@ -175,7 +176,7 @@ struct ConnectionsTabView: View {
                 Menu {
                     ForEach(ConnectionSortMode.allCases) { mode in
                         Button {
-                            sortMode = mode
+                            appState.setConnectionSortMode(mode)
                         } label: {
                             HStack {
                                 Text(mode.title)

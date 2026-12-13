@@ -116,8 +116,12 @@ public final class AppState {
     public var toastError: String?
     public var launchAtLogin: Bool = false
     public private(set) var hideMenuBarSpeed: Bool = false
+    public private(set) var connectionStateFilter: ConnectionStateFilter = .active
+    public private(set) var connectionSortMode: ConnectionSortMode = .date
 
     private static let hideMenuBarSpeedKey = "hideMenuBarSpeed"
+    private static let connectionStateFilterKey = "connectionStateFilter"
+    private static let connectionSortModeKey = "connectionSortMode"
 
     // MARK: - Computed Status
     public var isServiceStarted: Bool {
@@ -163,6 +167,7 @@ public final class AppState {
 
     // MARK: - Internals
     private let store: ServerStore
+    private let defaults: UserDefaults
     private var client: DaemonClient?
     private var generation: UInt64 = 0
 
@@ -179,10 +184,19 @@ public final class AppState {
     private var pathMonitor: NWPathMonitor?
     private var lastPathStatus: NWPath.Status?
 
-    public init(store: ServerStore = ServerStore()) {
+    public init(store: ServerStore = ServerStore(), defaults: UserDefaults = .standard) {
         self.store = store
+        self.defaults = defaults
         self.launchAtLogin = LaunchAtLoginManager.shared.isEnabled
-        self.hideMenuBarSpeed = UserDefaults.standard.bool(forKey: Self.hideMenuBarSpeedKey)
+        self.hideMenuBarSpeed = defaults.bool(forKey: Self.hideMenuBarSpeedKey)
+        if let rawFilter = defaults.string(forKey: Self.connectionStateFilterKey),
+           let savedFilter = ConnectionStateFilter(rawValue: rawFilter) {
+            self.connectionStateFilter = savedFilter
+        }
+        if let rawSort = defaults.string(forKey: Self.connectionSortModeKey),
+           let savedSort = ConnectionSortMode(rawValue: rawSort) {
+            self.connectionSortMode = savedSort
+        }
         let loaded = store.load()
         self.servers = loaded.servers
         self.activeServerId = loaded.activeId
@@ -312,8 +326,20 @@ public final class AppState {
     public func setHideMenuBarSpeed(_ hide: Bool) {
         guard hideMenuBarSpeed != hide else { return }
         hideMenuBarSpeed = hide
-        UserDefaults.standard.set(hide, forKey: Self.hideMenuBarSpeedKey)
+        defaults.set(hide, forKey: Self.hideMenuBarSpeedKey)
         notifyMenuBar()
+    }
+
+    public func setConnectionStateFilter(_ filter: ConnectionStateFilter) {
+        guard connectionStateFilter != filter else { return }
+        connectionStateFilter = filter
+        defaults.set(filter.rawValue, forKey: Self.connectionStateFilterKey)
+    }
+
+    public func setConnectionSortMode(_ mode: ConnectionSortMode) {
+        guard connectionSortMode != mode else { return }
+        connectionSortMode = mode
+        defaults.set(mode.rawValue, forKey: Self.connectionSortModeKey)
     }
 
     // MARK: - Actions (RPCs)
