@@ -37,7 +37,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private static let logger = Logger(subsystem: "com.rick.singbox-widget", category: "StatusBar")
     private static let itemSize = NSSize(width: 74, height: 22)
     private static let compactItemSize = NSSize(width: 24, height: 22)
-    private static let panelSize = NSSize(width: 364, height: 500)
+    private static let panelSize = NSSize(width: 380, height: 536)
 
     private let appState: AppState
     private let statusItem: NSStatusItem
@@ -97,7 +97,8 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         let hostingView = FirstMouseHostingView(rootView: rootView)
         hostingView.frame = NSRect(origin: .zero, size: Self.panelSize)
         hostingView.wantsLayer = true
-        hostingView.layer?.cornerRadius = 14
+        hostingView.layer?.cornerRadius = 18
+        hostingView.layer?.cornerCurve = .continuous
         hostingView.layer?.masksToBounds = true
         panel.contentView = hostingView
         panel.setContentSize(Self.panelSize)
@@ -238,15 +239,23 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         }
 
         let hosting = NSHostingController(rootView: SettingsWindowView(appState: appState))
+        hosting.sizingOptions = [.minSize]
+
+        let defaultSize = NSSize(width: 820, height: 580)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 440),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            contentRect: NSRect(origin: .zero, size: defaultSize),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         window.title = "SingBox Widget 设置"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
+        window.backgroundColor = .clear
         window.contentViewController = hosting
-        window.minSize = NSSize(width: 600, height: 420)
+        window.minSize = NSSize(width: 720, height: 520)
+        window.setContentSize(defaultSize)
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.center()
         window.isReleasedWhenClosed = false
@@ -256,6 +265,13 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if let closedWindow = notification.object as? NSWindow, closedWindow === settingsWindow {
+            closedWindow.delegate = nil
+            settingsWindow = nil
+        }
     }
 
     // MARK: - Panel Dismiss Monitors

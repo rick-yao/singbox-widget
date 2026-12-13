@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 struct SettingsWindowView: View {
     @Bindable var appState: AppState
     @State private var selectedSection: SettingsSection = .servers
+    @Namespace private var navNamespace
+    @Environment(\.colorScheme) private var colorScheme
 
     enum SettingsSection: String, CaseIterable, Identifiable {
         case servers = "远程实例"
@@ -15,28 +17,153 @@ struct SettingsWindowView: View {
         var icon: String {
             switch self {
             case .servers: return "server.rack"
-            case .general: return "gearshape"
+            case .general: return "slider.horizontal.3"
             }
         }
     }
 
     var body: some View {
-        TabView(selection: $selectedSection) {
-            ServersSettingsView(appState: appState)
-                .tabItem {
-                    Label(SettingsSection.servers.rawValue, systemImage: SettingsSection.servers.icon)
-                }
-                .tag(SettingsSection.servers)
+        let isDark = colorScheme == .dark
 
-            GeneralSettingsView(appState: appState)
-                .tabItem {
-                    Label(SettingsSection.general.rawValue, systemImage: SettingsSection.general.icon)
+        ZStack {
+            VibrantPanelBackdrop(material: .underWindowBackground, blendingMode: .behindWindow)
+                .ignoresSafeArea()
+
+            // Subtle ambient top-right aura matching the floating Control Center panel
+            RadialGradient(
+                colors: [
+                    Color.accentColor.opacity(isDark ? 0.12 : 0.065),
+                    Color.purple.opacity(isDark ? 0.05 : 0.025),
+                    Color.clear,
+                ],
+                center: .topTrailing,
+                startRadius: 24,
+                endRadius: 520
+            )
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+
+            VStack(spacing: 0) {
+                unifiedTitleBar
+
+                Rectangle()
+                    .fill(isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.07))
+                    .frame(height: 0.75)
+
+                Group {
+                    switch selectedSection {
+                    case .servers:
+                        ServersSettingsView(appState: appState)
+                    case .general:
+                        GeneralSettingsView(appState: appState)
+                    }
                 }
-                .tag(SettingsSection.general)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
-        .frame(minWidth: 600, minHeight: 420)
+        .frame(minWidth: 720, idealWidth: 820, minHeight: 520, idealHeight: 580)
+    }
+
+    // MARK: - Unified Transparent Titlebar & Sliding Capsule Nav
+
+    private var unifiedTitleBar: some View {
+        let isDark = colorScheme == .dark
+
+        return ZStack {
+            HStack {
+                HStack(spacing: 7) {
+                    IconSquircleBadge(
+                        systemImage: "shippingbox.fill",
+                        tint: .accentColor,
+                        size: 24,
+                        iconSize: 11.5
+                    )
+                    Text("SingBox Widget")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.primary.opacity(0.9))
+                }
+                .padding(.leading, 82) // Clear macOS traffic lights
+
+                Spacer()
+            }
+
+            HStack(spacing: 4) {
+                ForEach(SettingsSection.allCases) { section in
+                    let isSelected = selectedSection == section
+                    Button {
+                        withAnimation(.snappy(duration: 0.24, extraBounce: 0.04)) {
+                            selectedSection = section
+                        }
+                    } label: {
+                        HStack(spacing: 5.5) {
+                            Image(systemName: section.icon)
+                                .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                            Text(section.rawValue)
+                                .font(.system(size: 12, weight: isSelected ? .semibold : .medium, design: .rounded))
+                            if section == .servers && !appState.servers.isEmpty {
+                                Text("\(appState.servers.count)")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(
+                                        Capsule(style: .continuous)
+                                            .fill(
+                                                isSelected
+                                                    ? Color.accentColor.opacity(isDark ? 0.22 : 0.14)
+                                                    : Color.primary.opacity(0.07)
+                                            )
+                                    )
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(isDark ? Color.white.opacity(0.15) : Color.white.opacity(0.92))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .strokeBorder(
+                                                Color.white.opacity(isDark ? 0.22 : 0.85),
+                                                lineWidth: 0.5
+                                            )
+                                    )
+                                    .shadow(
+                                        color: Color.black.opacity(isDark ? 0.25 : 0.08),
+                                        radius: 4,
+                                        x: 0,
+                                        y: 1.5
+                                    )
+                                    .matchedGeometryEffect(id: "settingsNavPill", in: navNamespace)
+                            }
+                        }
+                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3.5)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isDark ? Color.black.opacity(0.26) : Color.black.opacity(0.055))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(
+                        isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.05),
+                        lineWidth: 0.5
+                    )
+            )
+        }
+        .frame(height: 54)
+        .ignoresSafeArea(.container, edges: .top)
     }
 }
+
+// MARK: - Remote Servers Management View
 
 private struct ServersSettingsView: View {
     @Bindable var appState: AppState
@@ -49,10 +176,24 @@ private struct ServersSettingsView: View {
     @State private var editSecret: String = ""
     @State private var editAllowInsecureTLS: Bool = false
     @State private var showSecret: Bool = false
+    @State private var secretJustPasted: Bool = false
 
     @State private var testState: ConnectionTestState = .idle
     @State private var testTask: Task<Void, Never>?
     @State private var feedbackMessage: String?
+
+    @State private var addButtonHovered: Bool = false
+    @State private var testHovered: Bool = false
+    @State private var importHovered: Bool = false
+    @State private var exportHovered: Bool = false
+    @FocusState private var focusedField: FormField?
+    @Environment(\.colorScheme) private var colorScheme
+
+    enum FormField: Hashable {
+        case name
+        case url
+        case secret
+    }
 
     enum ConnectionTestState: Equatable {
         case idle
@@ -62,17 +203,24 @@ private struct ServersSettingsView: View {
     }
 
     var body: some View {
-        HSplitView {
+        let isDark = colorScheme == .dark
+
+        HStack(spacing: 0) {
             sidebar
-                .frame(minWidth: 200, idealWidth: 220, maxWidth: 260)
+                .frame(width: 266)
+
+            Rectangle()
+                .fill(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.07))
+                .frame(width: 0.75)
+
             detailPane
-                .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onAppear {
             if appState.servers.isEmpty {
                 startCreatingNew()
-            } else if selectedServerId == nil {
-                selectForEditing(appState.activeServerId ?? appState.servers.first?.id)
+            } else if selectedServerId == nil && !isCreatingNew {
+                clearSelection()
             }
         }
         .onDisappear {
@@ -80,203 +228,613 @@ private struct ServersSettingsView: View {
         }
     }
 
+    // MARK: - Translucent Glass Sidebar
+
     private var sidebar: some View {
-        VStack(spacing: 0) {
-            List(selection: Binding(
-                get: { isCreatingNew ? nil : selectedServerId },
-                set: { newId in
-                    if let newId {
-                        selectForEditing(newId)
-                    }
-                }
-            )) {
-                ForEach(appState.servers) { server in
-                    HStack(spacing: 8) {
-                        StatusDotView(
-                            color: server.id == appState.activeServerId
-                                ? appState.menuBarIndicator.color
-                                : Color.secondary.opacity(0.3),
-                            size: 7
-                        )
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(server.displayName)
-                                .font(.system(size: 12.5, weight: server.id == appState.activeServerId ? .semibold : .regular))
-                                .lineLimit(1)
-                            Text(server.url)
-                                .font(.system(size: 10.5, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
+        let isDark = colorScheme == .dark
+
+        return ZStack {
+            VibrantPanelBackdrop(material: .sidebar, blendingMode: .behindWindow)
+
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Text("已配置实例")
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+
+                    PillBadge(text: "\(appState.servers.count)", tint: .secondary)
+
+                    Spacer()
+
+                    Button {
+                        withAnimation(.snappy(duration: 0.22)) {
+                            startCreatingNew()
                         }
-                        Spacer(minLength: 0)
+                    } label: {
+                        HStack(spacing: 3.5) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 10, weight: .bold))
+                            Text("新增")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        }
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4.5)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(Color.accentColor.opacity(addButtonHovered ? 0.22 : 0.13))
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(Color.accentColor.opacity(0.28), lineWidth: 0.5)
+                        )
+                        .contentShape(Rectangle())
                     }
-                    .padding(.vertical, 3)
-                    .tag(server.id)
+                    .buttonStyle(TactilePillButtonStyle())
+                    .onHover { addButtonHovered = $0 }
+                    .help("新增远程实例")
                 }
-                .onMove { source, destination in
-                    appState.moveServers(from: source, to: destination)
+                .padding(.horizontal, 14)
+                .padding(.top, 14)
+                .padding(.bottom, 10)
+
+                ScrollView(.vertical, showsIndicators: false) {
+                    if appState.servers.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "tray")
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundStyle(.tertiary)
+                            Text("暂无已保存实例")
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 56)
+                    } else {
+                        LazyVStack(spacing: 7) {
+                            ForEach(appState.servers) { server in
+                                let isSelected = !isCreatingNew && selectedServerId == server.id
+                                let isActive = server.id == appState.activeServerId
+
+                                SettingsServerRowCard(
+                                    server: server,
+                                    isSelected: isSelected,
+                                    isActive: isActive,
+                                    activeColor: appState.menuBarIndicator.color,
+                                    onSelect: {
+                                        withAnimation(.snappy(duration: 0.2)) {
+                                            selectForEditing(server.id)
+                                        }
+                                    },
+                                    onSetActive: {
+                                        appState.selectServer(id: server.id)
+                                    },
+                                    onDelete: {
+                                        deleteServer(id: server.id)
+                                    }
+                                )
+                                .draggable(server.id)
+                                .dropDestination(for: String.self) { droppedIds, _ in
+                                    guard let draggedId = droppedIds.first,
+                                          let fromIndex = appState.servers.firstIndex(where: { $0.id == draggedId }),
+                                          let toIndex = appState.servers.firstIndex(where: { $0.id == server.id }),
+                                          fromIndex != toIndex else {
+                                        return false
+                                    }
+                                    withAnimation(.snappy(duration: 0.22)) {
+                                        appState.moveServers(
+                                            from: IndexSet(integer: fromIndex),
+                                            to: toIndex > fromIndex ? toIndex + 1 : toIndex
+                                        )
+                                    }
+                                    return true
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                    }
                 }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if !isCreatingNew && selectedServerId != nil {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            clearSelection()
+                        }
+                    }
+                }
+
+                Rectangle()
+                    .fill(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
+                    .frame(height: 0.75)
+
+                // Sidebar Bottom Utility Bar
+                HStack(spacing: 6) {
+                    HoverIconButton(
+                        systemImage: "trash",
+                        size: 28,
+                        iconSize: 11.5,
+                        tint: (isCreatingNew || selectedServerId == nil) ? .secondary : .red,
+                        helpText: "删除选中实例"
+                    ) {
+                        deleteSelected()
+                    }
+                    .disabled(isCreatingNew || selectedServerId == nil)
+                    .opacity((isCreatingNew || selectedServerId == nil) ? 0.45 : 1.0)
+
+                    Spacer()
+
+                    sidebarActionPill(
+                        title: "导入",
+                        icon: "square.and.arrow.down",
+                        isHovered: $importHovered,
+                        disabled: false,
+                        action: importConfig
+                    )
+
+                    sidebarActionPill(
+                        title: "导出",
+                        icon: "square.and.arrow.up",
+                        isHovered: $exportHovered,
+                        disabled: appState.servers.isEmpty,
+                        action: exportConfig
+                    )
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
             }
-            .listStyle(.sidebar)
-
-            Divider()
-
-            HStack(spacing: 4) {
-                Button {
-                    startCreatingNew()
-                } label: {
-                    Image(systemName: "plus")
-                        .frame(width: 24, height: 22)
-                }
-                .buttonStyle(.borderless)
-                .help("新增远程实例")
-
-                Button {
-                    deleteSelected()
-                } label: {
-                    Image(systemName: "minus")
-                        .frame(width: 24, height: 22)
-                }
-                .buttonStyle(.borderless)
-                .disabled(isCreatingNew || selectedServerId == nil)
-                .help("删除选中实例")
-
-                Spacer()
-
-                Button("导入") {
-                    importConfig()
-                }
-                .buttonStyle(.borderless)
-                .font(.system(size: 11.5))
-
-                Button("导出") {
-                    exportConfig()
-                }
-                .buttonStyle(.borderless)
-                .font(.system(size: 11.5))
-                .disabled(appState.servers.isEmpty)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
         }
     }
 
+    private func sidebarActionPill(
+        title: String,
+        icon: String,
+        isHovered: Binding<Bool>,
+        disabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        let isDark = colorScheme == .dark
+        return Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+            }
+            .foregroundStyle(disabled ? .tertiary : .primary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5.5)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(
+                        isDark
+                            ? Color.white.opacity(isHovered.wrappedValue && !disabled ? 0.13 : 0.07)
+                            : Color.black.opacity(isHovered.wrappedValue && !disabled ? 0.08 : 0.04)
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePillButtonStyle())
+        .onHover { isHovered.wrappedValue = $0 }
+        .disabled(disabled)
+    }
+
+    // MARK: - Detail Canvas
+
+    @ViewBuilder
     private var detailPane: some View {
-        ScrollView {
+        if isCreatingNew || selectedServerId != nil {
+            editorPane
+        } else {
+            emptyDetailPane
+        }
+    }
+
+    private var emptyDetailPane: some View {
+        VStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(Color.accentColor.opacity(0.10))
+                    .frame(width: 68, height: 68)
+                Circle()
+                    .strokeBorder(Color.accentColor.opacity(0.20), lineWidth: 0.75)
+                    .frame(width: 68, height: 68)
+                Image(systemName: "server.rack")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+            }
+
+            VStack(spacing: 5) {
+                Text("未选择远程实例")
+                    .font(.system(size: 15.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.primary)
+
+                Text("点击左侧列表中的实例即可进入编辑，或新增一个远程 sing-box 实例。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(2.5)
+                    .frame(maxWidth: 300)
+            }
+
+            Button {
+                withAnimation(.snappy(duration: 0.22)) {
+                    startCreatingNew()
+                }
+            } label: {
+                HStack(spacing: 5.5) {
+                    Image(systemName: "plus.circle.fill")
+                    Text("新增远程实例")
+                }
+                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(Color.accentColor.gradient)
+                        .shadow(color: Color.accentColor.opacity(0.32), radius: 6, x: 0, y: 2)
+                )
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(TactilePillButtonStyle())
+            .padding(.top, 4)
+
+            if let feedbackMessage {
+                feedbackBanner(feedbackMessage)
+                    .padding(.top, 4)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var editorPane: some View {
+        let isDark = colorScheme == .dark
+        let isCurrentActive = !isCreatingNew && selectedServerId != nil && selectedServerId == appState.activeServerId
+
+        return ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text(isCreatingNew ? "新增远程实例" : "编辑远程实例")
-                        .font(.system(size: 15, weight: .semibold))
-                    Spacer()
+                // Hero Header
+                HStack(spacing: 12) {
+                    IconSquircleBadge(
+                        systemImage: isCreatingNew ? "plus.circle.fill" : "server.rack",
+                        tint: isCurrentActive ? appState.menuBarIndicator.color : .accentColor,
+                        size: 38,
+                        iconSize: 17
+                    )
+
+                    VStack(alignment: .leading, spacing: 2.5) {
+                        Text(isCreatingNew ? "新增远程实例" : "编辑远程实例")
+                            .font(.system(size: 16.5, weight: .bold, design: .rounded))
+                        Text(
+                            normalizedEditURL.isEmpty
+                                ? "填写远程 sing-box 后端地址与认证密钥"
+                                : ServerConfig.connectURLString(for: editURL)
+                        )
+                        .font(.system(size: 11.5, design: normalizedEditURL.isEmpty ? .default : .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    }
+
+                    Spacer(minLength: 8)
+
                     if !isCreatingNew, let id = selectedServerId, id != appState.activeServerId {
-                        Button("设为当前实例") {
+                        Button {
                             appState.selectServer(id: id)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "bolt.fill")
+                                    .font(.system(size: 10))
+                                Text("设为当前实例")
+                                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                            }
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(Color.accentColor.opacity(isDark ? 0.18 : 0.12))
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(Color.accentColor.opacity(0.30), lineWidth: 0.6)
+                            )
+                            .contentShape(Rectangle())
                         }
-                        .controlSize(.small)
-                    } else if !isCreatingNew, selectedServerId == appState.activeServerId, selectedServerId != nil {
-                        PillBadge(text: "当前活跃", tint: .green)
+                        .buttonStyle(TactilePillButtonStyle())
+                    } else if isCurrentActive {
+                        HStack(spacing: 5) {
+                            StatusDotView(color: appState.menuBarIndicator.color, size: 6.5)
+                            Text("当前活跃")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundStyle(appState.menuBarIndicator.color)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(appState.menuBarIndicator.color.opacity(isDark ? 0.16 : 0.11))
+                        )
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 10) {
-                    labeledField("名称（选填）") {
-                        TextField("例如：家里软路由 / VPS 节点", text: $editName)
-                            .textFieldStyle(.roundedBorder)
-                    }
+                // Card 1: Connection Credentials
+                CardContainer(padding: 15, cornerRadius: 15) {
+                    VStack(alignment: .leading, spacing: 13) {
+                        modernInputField(
+                            title: "实例名称",
+                            tag: "选填",
+                            icon: "tag.fill",
+                            field: .name
+                        ) {
+                            TextField("例如：家里软路由 / 东京 VPS", text: $editName)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 12.5))
+                                .focused($focusedField, equals: .name)
+                        }
 
-                    labeledField("后端地址 URL（必填）") {
-                        TextField("例如：192.168.1.2:9090 或 https://box.example.com", text: $editURL)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12.5, design: .monospaced))
-                    }
+                        modernInputField(
+                            title: "后端地址 URL",
+                            tag: "必填",
+                            tagTint: .accentColor,
+                            icon: "network",
+                            field: .url
+                        ) {
+                            TextField("例如：192.168.1.2:9090 或 https://box.example.com", text: $editURL)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 12.5, design: .monospaced))
+                                .focused($focusedField, equals: .url)
+                        }
 
-                    labeledField("Secret Key（选填）") {
-                        HStack(spacing: 6) {
-                            if showSecret {
-                                TextField("Authorization Bearer Secret", text: $editSecret)
-                                    .textFieldStyle(.roundedBorder)
-                                    .font(.system(size: 12.5, design: .monospaced))
-                            } else {
-                                SecureField("Authorization Bearer Secret", text: $editSecret)
-                                    .textFieldStyle(.roundedBorder)
-                                    .font(.system(size: 12.5, design: .monospaced))
-                            }
-                            Button {
-                                if let pasted = NSPasteboard.general.string(forType: .string) {
-                                    editSecret = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+                        modernInputField(
+                            title: "Secret Key",
+                            tag: "选填",
+                            icon: "key.fill",
+                            field: .secret
+                        ) {
+                            HStack(spacing: 6) {
+                                Group {
+                                    if showSecret {
+                                        TextField("Authorization Bearer Secret", text: $editSecret)
+                                    } else {
+                                        SecureField("Authorization Bearer Secret", text: $editSecret)
+                                    }
                                 }
-                            } label: {
-                                Image(systemName: "doc.on.clipboard")
-                                    .frame(width: 24, height: 22)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 12.5, design: .monospaced))
+                                .focused($focusedField, equals: .secret)
+
+                                HoverIconButton(
+                                    systemImage: secretJustPasted ? "checkmark" : "doc.on.clipboard",
+                                    size: 26,
+                                    iconSize: 11,
+                                    tint: secretJustPasted ? Color(red: 0.18, green: 0.80, blue: 0.44) : .secondary,
+                                    helpText: "从剪贴板粘贴 Secret Key"
+                                ) {
+                                    if let pasted = NSPasteboard.general.string(forType: .string) {
+                                        editSecret = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        withAnimation(.snappy(duration: 0.2)) {
+                                            secretJustPasted = true
+                                        }
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) {
+                                            withAnimation(.easeOut(duration: 0.2)) {
+                                                secretJustPasted = false
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HoverIconButton(
+                                    systemImage: showSecret ? "eye.slash" : "eye",
+                                    size: 26,
+                                    iconSize: 11,
+                                    tint: .secondary,
+                                    helpText: showSecret ? "隐藏密钥" : "显示密钥"
+                                ) {
+                                    showSecret.toggle()
+                                }
                             }
-                            .buttonStyle(.borderless)
-                            .help("从剪贴板粘贴")
-                            Button {
-                                showSecret.toggle()
-                            } label: {
-                                Image(systemName: showSecret ? "eye.slash" : "eye")
-                                    .frame(width: 24, height: 22)
-                            }
-                            .buttonStyle(.borderless)
-                            .help(showSecret ? "隐藏密钥" : "显示密钥")
                         }
                     }
+                }
 
-                    Toggle(isOn: $editAllowInsecureTLS) {
-                        VStack(alignment: .leading, spacing: 2) {
+                // Card 2: Security Option
+                CardContainer(padding: 14, cornerRadius: 15) {
+                    HStack(spacing: 12) {
+                        IconSquircleBadge(
+                            systemImage: "lock.shield.fill",
+                            tint: .orange,
+                            size: 32,
+                            iconSize: 14
+                        )
+
+                        VStack(alignment: .leading, spacing: 2.5) {
                             Text("允许不安全 / 自签 TLS 证书")
-                                .font(.system(size: 12.5))
-                            Text("仅在使用自签证书的 HTTPS 反代后端时开启；默认关闭以校验系统受信任证书。")
-                                .font(.system(size: 10.5))
+                                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                            Text("仅在使用自签证书的 HTTPS 反代后端时开启；默认关闭以严格校验证书。")
+                                .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
+
+                        Spacer(minLength: 8)
+
+                        Toggle("", isOn: $editAllowInsecureTLS)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
                     }
-                    .toggleStyle(.checkbox)
-                    .padding(.top, 2)
                 }
 
                 testStatusView
 
                 if let feedbackMessage {
-                    Text(feedbackMessage)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
+                    feedbackBanner(feedbackMessage)
                 }
 
+                // Action Row
                 HStack(spacing: 10) {
                     Button {
                         runConnectionTest()
                     } label: {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 6) {
                             if testState == .testing {
                                 ProgressView()
                                     .controlSize(.mini)
+                            } else {
+                                Image(systemName: "bolt.horizontal.fill")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(Color.accentColor)
                             }
                             Text("测试连接")
+                                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(
+                                    isDark
+                                        ? Color.white.opacity(testHovered ? 0.14 : 0.08)
+                                        : Color.white.opacity(testHovered ? 0.92 : 0.72)
+                                )
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(
+                                    Color.accentColor.opacity(testHovered ? 0.42 : 0.22),
+                                    lineWidth: 0.65
+                                )
+                        )
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(TactilePillButtonStyle())
+                    .onHover { testHovered = $0 }
                     .disabled(normalizedEditURL.isEmpty || testState == .testing)
+                    .opacity(normalizedEditURL.isEmpty ? 0.5 : 1.0)
 
                     Spacer()
 
                     if isCreatingNew && !appState.servers.isEmpty {
-                        Button("取消") {
-                            selectForEditing(appState.activeServerId ?? appState.servers.first?.id)
+                        Button {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                clearSelection()
+                            }
+                        } label: {
+                            Text("取消")
+                                .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))
+                                )
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(TactilePillButtonStyle())
                     }
 
-                    Button(isCreatingNew ? "添加并保存" : "保存修改") {
+                    Button {
                         saveCurrentForm()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: isCreatingNew ? "plus.circle.fill" : "checkmark.circle.fill")
+                                .font(.system(size: 12))
+                            Text(isCreatingNew ? "添加并保存" : "保存修改")
+                                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.accentColor.gradient)
+                                .shadow(
+                                    color: normalizedEditURL.isEmpty ? .clear : Color.accentColor.opacity(0.32),
+                                    radius: 6,
+                                    x: 0,
+                                    y: 2
+                                )
+                        )
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(TactilePillButtonStyle())
                     .disabled(normalizedEditURL.isEmpty)
+                    .opacity(normalizedEditURL.isEmpty ? 0.45 : 1.0)
                 }
-                .padding(.top, 4)
-
-                Spacer()
+                .padding(.top, 2)
             }
-            .padding(18)
+            .padding(22)
         }
+    }
+
+    private func modernInputField<Content: View>(
+        title: String,
+        tag: String,
+        tagTint: Color = .secondary,
+        icon: String,
+        field: FormField,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let isDark = colorScheme == .dark
+        let isFocused = focusedField == field
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                PillBadge(text: tag, tint: tagTint)
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(isFocused ? Color.accentColor : .secondary)
+                    .frame(width: 16)
+
+                content()
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isDark ? Color.black.opacity(0.28) : Color.black.opacity(0.045))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(
+                        isFocused
+                            ? Color.accentColor.opacity(0.75)
+                            : (isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08)),
+                        lineWidth: isFocused ? 1.2 : 0.6
+                    )
+            )
+            .shadow(
+                color: isFocused ? Color.accentColor.opacity(0.16) : .clear,
+                radius: 4,
+                x: 0,
+                y: 0
+            )
+        }
+    }
+
+    private func feedbackBanner(_ message: String) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(Color(red: 0.18, green: 0.80, blue: 0.44))
+            Text(message)
+                .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 7)
+        .background(
+            Capsule(style: .continuous)
+                .fill(Color(red: 0.18, green: 0.80, blue: 0.44).opacity(0.10))
+        )
     }
 
     @ViewBuilder
@@ -285,63 +843,64 @@ private struct ServersSettingsView: View {
         case .idle:
             EmptyView()
         case .testing:
-            HStack(spacing: 8) {
-                ProgressView()
-                    .controlSize(.small)
-                Text("正在测试连接 \(ServerConfig.connectURLString(for: editURL))…")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
+            CardContainer(padding: 11, cornerRadius: 12, tint: .accentColor) {
+                HStack(spacing: 9) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("正在测试连接 \(ServerConfig.connectURLString(for: editURL))…")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
             }
-            .padding(9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
-            )
         case .success(let message):
-            HStack(spacing: 8) {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                Text(message)
-                    .font(.system(size: 11.5))
+            let green = Color(red: 0.18, green: 0.80, blue: 0.44)
+            CardContainer(padding: 11, cornerRadius: 12, tint: green) {
+                HStack(spacing: 9) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(green)
+                    Text(message)
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                    Spacer()
+                }
             }
-            .padding(9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.green.opacity(0.12))
-            )
         case .failure(let message):
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "xmark.circle.fill")
-                    .foregroundStyle(.red)
-                Text(message)
-                    .font(.system(size: 11.5))
-                    .textSelection(.enabled)
+            CardContainer(padding: 11, cornerRadius: 12, tint: .red) {
+                HStack(alignment: .top, spacing: 9) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.red)
+                    Text(message)
+                        .font(.system(size: 12, weight: .medium))
+                        .textSelection(.enabled)
+                    Spacer()
+                }
             }
-            .padding(9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.red.opacity(0.12))
-            )
         }
     }
 
-    private func labeledField<Content: View>(
-        _ label: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-            content()
-        }
-    }
+    // MARK: - Form Actions & State Helpers
 
     private var normalizedEditURL: String {
         ServerConfig.normalizeURL(editURL)
+    }
+
+    private func clearSelection(keepFeedback: Bool = false) {
+        testTask?.cancel()
+        isCreatingNew = false
+        selectedServerId = nil
+        editName = ""
+        editURL = ""
+        editSecret = ""
+        editAllowInsecureTLS = false
+        showSecret = false
+        secretJustPasted = false
+        testState = .idle
+        focusedField = nil
+        if !keepFeedback {
+            feedbackMessage = nil
+        }
     }
 
     private func startCreatingNew() {
@@ -353,6 +912,7 @@ private struct ServersSettingsView: View {
         editSecret = ""
         editAllowInsecureTLS = false
         showSecret = false
+        secretJustPasted = false
         testState = .idle
         feedbackMessage = nil
     }
@@ -361,8 +921,13 @@ private struct ServersSettingsView: View {
         testTask?.cancel()
         testState = .idle
         feedbackMessage = nil
+        secretJustPasted = false
         guard let id, let server = appState.servers.first(where: { $0.id == id }) else {
-            startCreatingNew()
+            if appState.servers.isEmpty {
+                startCreatingNew()
+            } else {
+                clearSelection()
+            }
             return
         }
         isCreatingNew = false
@@ -392,11 +957,16 @@ private struct ServersSettingsView: View {
 
     private func deleteSelected() {
         guard let id = selectedServerId else { return }
+        deleteServer(id: id)
+    }
+
+    private func deleteServer(id: String) {
+        let wasSelected = (selectedServerId == id)
         appState.deleteServer(id: id)
-        if let next = appState.activeServerId ?? appState.servers.first?.id {
-            selectForEditing(next)
-        } else {
+        if appState.servers.isEmpty {
             startCreatingNew()
+        } else if wasSelected {
+            clearSelection()
         }
     }
 
@@ -447,74 +1017,362 @@ private struct ServersSettingsView: View {
         do {
             let data = try Data(contentsOf: url)
             let count = try appState.importServersData(data)
-            selectForEditing(appState.activeServerId ?? appState.servers.first?.id)
             feedbackMessage = "成功导入 \(count) 个远程实例配置"
+            clearSelection(keepFeedback: true)
         } catch {
             feedbackMessage = "导入失败：\(error.localizedDescription)"
         }
     }
 }
 
+// MARK: - Sidebar Server Glass Card
+
+private struct SettingsServerRowCard: View {
+    let server: ServerConfig
+    let isSelected: Bool
+    let isActive: Bool
+    let activeColor: Color
+    let onSelect: () -> Void
+    let onSetActive: () -> Void
+    let onDelete: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+
+        Button(action: onSelect) {
+            HStack(spacing: 10) {
+                StatusDotView(
+                    color: isActive ? activeColor : Color.secondary.opacity(0.35),
+                    size: 7.5,
+                    glowing: isActive
+                )
+
+                VStack(alignment: .leading, spacing: 2.5) {
+                    HStack(spacing: 5) {
+                        Text(server.displayName)
+                            .font(.system(size: 12.5, weight: isSelected || isActive ? .semibold : .medium, design: .rounded))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        if isActive {
+                            PillBadge(text: "当前", tint: activeColor)
+                        }
+                    }
+
+                    Text(server.url)
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+
+                Spacer(minLength: 2)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary.opacity(isHovered ? 0.85 : 0.35))
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 9.5)
+            .background(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(cardBackground(isDark: isDark))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(
+                        cardBorder(isDark: isDark),
+                        lineWidth: isSelected ? 1.1 : 0.6
+                    )
+            )
+            .shadow(
+                color: isSelected ? Color.accentColor.opacity(isDark ? 0.16 : 0.09) : .clear,
+                radius: 4,
+                x: 0,
+                y: 1.5
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePillButtonStyle())
+        .onHover { isHovered = $0 }
+        .contextMenu {
+            if !isActive {
+                Button("设为当前实例") {
+                    onSetActive()
+                }
+            }
+            Button("编辑实例") {
+                onSelect()
+            }
+            Divider()
+            Button("删除实例", role: .destructive) {
+                onDelete()
+            }
+        }
+    }
+
+    private func cardBackground(isDark: Bool) -> AnyShapeStyle {
+        if isSelected {
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [
+                        Color.accentColor.opacity(isDark ? 0.25 : 0.16),
+                        Color.accentColor.opacity(isDark ? 0.12 : 0.08),
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        }
+        if isHovered {
+            return AnyShapeStyle(isDark ? Color.white.opacity(0.09) : Color.white.opacity(0.68))
+        }
+        return AnyShapeStyle(isDark ? Color.white.opacity(0.045) : Color.white.opacity(0.45))
+    }
+
+    private func cardBorder(isDark: Bool) -> Color {
+        if isSelected {
+            return Color.accentColor.opacity(0.70)
+        }
+        if isHovered {
+            return isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.10)
+        }
+        return isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.05)
+    }
+}
+
+// MARK: - Modern Bento General Settings View
+
 private struct GeneralSettingsView: View {
     @Bindable var appState: AppState
+
+    @State private var copiedPath = false
+    @State private var revealHovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
     private var configPath: String {
         ServerStore().fileURL.path
     }
 
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+    }
+
     var body: some View {
-        Form {
-            Section("菜单栏显示") {
-                Toggle("隐藏速度", isOn: Binding(
-                    get: { appState.hideMenuBarSpeed },
-                    set: { appState.setHideMenuBarSpeed($0) }
-                ))
-                Text("开启后顶部菜单栏仅显示状态图标，不再显示实时上下行速度。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+        let isDark = colorScheme == .dark
 
-            Section("启动与常驻") {
-                Toggle("登录 macOS 时自动启动 SingBox Widget", isOn: Binding(
-                    get: { appState.launchAtLogin },
-                    set: { appState.setLaunchAtLogin($0) }
-                ))
-                if LaunchAtLoginManager.shared.requiresApproval {
-                    Text("请在「系统设置 → 通用 → 登录项」中允许 SingBox Widget 在后台运行。")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.orange)
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 13) {
+                // Menu Bar Display Card
+                CardContainer(padding: 15, cornerRadius: 15) {
+                    HStack(spacing: 12) {
+                        IconSquircleBadge(
+                            systemImage: "menubar.rectangle",
+                            tint: Color(red: 0.22, green: 0.60, blue: 1.0),
+                            size: 34,
+                            iconSize: 15
+                        )
+
+                        VStack(alignment: .leading, spacing: 2.5) {
+                            Text("隐藏速度")
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            Text("开启后顶部菜单栏仅显示状态图标，不再显示实时上下行速度。")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer(minLength: 10)
+
+                        Toggle("", isOn: Binding(
+                            get: { appState.hideMenuBarSpeed },
+                            set: { appState.setHideMenuBarSpeed($0) }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    }
                 }
-            }
 
-            Section("配置文件存储") {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(configPath)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                    Text("配置与 Secret Key 以 0600（仅当前用户可读）权限保存于本地。")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    Button("在访达中显示配置文件") {
-                        let url = ServerStore().fileURL
-                        if FileManager.default.fileExists(atPath: url.path) {
-                            NSWorkspace.shared.activateFileViewerSelecting([url])
-                        } else {
-                            let dir = url.deletingLastPathComponent()
-                            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                            NSWorkspace.shared.open(dir)
+                // Launch at Login Card
+                CardContainer(padding: 15, cornerRadius: 15) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            IconSquircleBadge(
+                                systemImage: "power.circle.fill",
+                                tint: Color(red: 0.16, green: 0.80, blue: 0.50),
+                                size: 34,
+                                iconSize: 15
+                            )
+
+                            VStack(alignment: .leading, spacing: 2.5) {
+                                Text("开机自动启动")
+                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                Text("登录 macOS 时自动在顶部菜单栏启动 SingBox Widget。")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Spacer(minLength: 10)
+
+                            Toggle("", isOn: Binding(
+                                get: { appState.launchAtLogin },
+                                set: { appState.setLaunchAtLogin($0) }
+                            ))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                        }
+
+                        if LaunchAtLoginManager.shared.requiresApproval {
+                            HStack(spacing: 7) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.orange)
+                                Text("请在「系统设置 → 通用 → 登录项」中允许 SingBox Widget 在后台运行。")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.orange)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(Color.orange.opacity(0.12))
+                            )
                         }
                     }
-                    .controlSize(.small)
+                }
+
+                // Local Config Storage Card
+                CardContainer(padding: 15, cornerRadius: 15) {
+                    VStack(alignment: .leading, spacing: 11) {
+                        HStack(spacing: 12) {
+                            IconSquircleBadge(
+                                systemImage: "lock.doc.fill",
+                                tint: .purple,
+                                size: 34,
+                                iconSize: 15
+                            )
+
+                            VStack(alignment: .leading, spacing: 2.5) {
+                                Text("本地配置存储")
+                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                Text("所有远程实例与 Secret Key 均以 0600 权限（仅当前用户可读）保存在本地。")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Spacer()
+                        }
+
+                        HStack(spacing: 8) {
+                            Text(configPath)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                            HoverIconButton(
+                                systemImage: copiedPath ? "checkmark" : "doc.on.doc",
+                                size: 26,
+                                iconSize: 11,
+                                tint: copiedPath ? Color(red: 0.18, green: 0.80, blue: 0.44) : .secondary,
+                                helpText: "复制配置文件路径"
+                            ) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(configPath, forType: .string)
+                                withAnimation(.snappy(duration: 0.2)) {
+                                    copiedPath = true
+                                }
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) {
+                                    withAnimation(.easeOut(duration: 0.2)) {
+                                        copiedPath = false
+                                    }
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 7.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                                .fill(isDark ? Color.black.opacity(0.24) : Color.black.opacity(0.045))
+                        )
+
+                        Button {
+                            let url = ServerStore().fileURL
+                            if FileManager.default.fileExists(atPath: url.path) {
+                                NSWorkspace.shared.activateFileViewerSelecting([url])
+                            } else {
+                                let dir = url.deletingLastPathComponent()
+                                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                                NSWorkspace.shared.open(dir)
+                            }
+                        } label: {
+                            HStack(spacing: 5.5) {
+                                Image(systemName: "folder.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Color.accentColor)
+                                Text("在访达中显示配置文件")
+                                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6.5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(
+                                        isDark
+                                            ? Color.white.opacity(revealHovered ? 0.14 : 0.08)
+                                            : Color.white.opacity(revealHovered ? 0.92 : 0.72)
+                                    )
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .strokeBorder(
+                                        isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
+                                        lineWidth: 0.55
+                                    )
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(TactilePillButtonStyle())
+                        .onHover { revealHovered = $0 }
+                    }
+                }
+
+                // About Card
+                CardContainer(padding: 15, cornerRadius: 15, tint: .accentColor) {
+                    HStack(spacing: 12) {
+                        IconSquircleBadge(
+                            systemImage: "shippingbox.fill",
+                            tint: .accentColor,
+                            size: 38,
+                            iconSize: 17
+                        )
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text("SingBox Widget")
+                                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                                PillBadge(text: "v\(appVersion)", tint: .accentColor)
+                            }
+                            Text("原生 SwiftUI 菜单栏控制台 · sing-box daemon.StartedService (gRPC-Web)")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+                    }
                 }
             }
-
-            Section("关于") {
-                LabeledContent("应用名称", value: "SingBox Widget")
-                LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0")
-                LabeledContent("后端协议", value: "sing-box daemon.StartedService (gRPC-Web)")
-            }
+            .frame(maxWidth: 620)
+            .padding(.horizontal, 28)
+            .padding(.vertical, 22)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
     }
 }

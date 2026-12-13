@@ -4,9 +4,13 @@ import SwiftUI
 struct TailscaleTabView: View {
     let appState: AppState
 
+    @Namespace private var endpointNamespace
     @State private var selectedEndpointTag: String?
     @State private var selectedPeerTarget: PeerTarget?
     @State private var searchText: String = ""
+    @State private var selfRowHovered: Bool = false
+    @State private var exitNodeHovered: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
 
     private enum PeerTarget: Equatable {
         case selfDevice
@@ -22,13 +26,19 @@ struct TailscaleTabView: View {
     }
 
     var body: some View {
-        if let endpoint = activeEndpoint, let target = selectedPeerTarget, let peer = resolvePeer(target, in: endpoint) {
+        if let endpoint = activeEndpoint,
+           let target = selectedPeerTarget,
+           let peer = resolvePeer(target, in: endpoint) {
             TailscalePeerDetailView(
                 appState: appState,
                 endpoint: endpoint,
                 peer: peer,
                 isSelf: target == .selfDevice,
-                onBack: { selectedPeerTarget = nil }
+                onBack: {
+                    withAnimation(.snappy(duration: 0.22)) {
+                        selectedPeerTarget = nil
+                    }
+                }
             )
         } else {
             mainView
@@ -38,197 +48,215 @@ struct TailscaleTabView: View {
     @ViewBuilder
     private var mainView: some View {
         if appState.tailscaleUnsupported {
-            VStack(spacing: 8) {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 22))
-                    .foregroundStyle(.secondary)
-                Text("后端不支持 Tailscale 状态接口")
-                    .font(.system(size: 12, weight: .semibold))
-                Text("请升级远程 sing-box 并确认已编译 with_tailscale 特性。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            placeholderView(
+                icon: "info.circle.fill",
+                tint: .secondary,
+                title: "后端不支持 Tailscale 状态接口",
+                subtitle: "请升级远程 sing-box 并确认编译启用了 with_tailscale 特性。"
+            )
         } else if !appState.tailscaleLoaded && appState.tailscaleError == nil {
-            VStack(spacing: 8) {
+            VStack(spacing: 10) {
                 ProgressView()
                 Text("正在获取 Tailscale 状态…")
-                    .font(.system(size: 12))
+                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let err = appState.tailscaleError, appState.tailscaleEndpoints.isEmpty {
-            VStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: 22))
-                    .foregroundStyle(.orange)
-                Text(err)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 20)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            placeholderView(
+                icon: "exclamationmark.triangle.fill",
+                tint: .orange,
+                title: "Tailscale 状态订阅异常",
+                subtitle: err
+            )
         } else if let endpoint = activeEndpoint {
             endpointContent(endpoint)
         } else {
-            VStack(spacing: 8) {
-                Image(systemName: "network.slash")
-                    .font(.system(size: 22))
-                    .foregroundStyle(.secondary)
-                Text("未配置 Tailscale 端点")
-                    .font(.system(size: 12, weight: .semibold))
-                Text("当前远程 sing-box 实例中没有启用的 Tailscale 端点。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            placeholderView(
+                icon: "network.slash",
+                tint: .secondary,
+                title: "未配置 Tailscale 端点",
+                subtitle: "当前远程 sing-box 实例中没有启用的 Tailscale 端点。"
+            )
         }
     }
 
     private func endpointContent(_ endpoint: TailscaleEndpointStatus) -> some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 8) {
             if appState.tailscaleEndpoints.count > 1 {
                 endpointPicker(active: endpoint)
-                Divider()
+                    .padding(.horizontal, 14)
+                    .padding(.top, 2)
             }
 
             if endpoint.isRunning && !endpoint.allPeers.isEmpty {
-                searchBar
-                Divider()
+                GlassSearchField(placeholder: "搜索设备名、主机名或 IP…", text: $searchText)
+                    .padding(.horizontal, 14)
+                    .padding(.top, appState.tailscaleEndpoints.count > 1 ? 0 : 2)
             }
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    statusCard(endpoint)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 11) {
+                    statusHeroCard(endpoint)
 
                     if endpoint.isRunning {
                         peerSections(endpoint)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 14)
+                .padding(.top, 2)
+                .padding(.bottom, 12)
             }
         }
     }
+
+    // MARK: - Sliding Endpoint Switcher
 
     private func endpointPicker(active: TailscaleEndpointStatus) -> some View {
-        HStack(spacing: 6) {
-            Text("端点")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-            Picker("", selection: Binding(
-                get: { active.endpointTag },
-                set: {
-                    selectedEndpointTag = $0
-                    selectedPeerTarget = nil
-                }
-            )) {
-                ForEach(appState.tailscaleEndpoints) { ep in
-                    Text(ep.endpointTag.isEmpty ? "Tailscale" : ep.endpointTag)
-                        .tag(ep.endpointTag)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-    }
+        let isDark = colorScheme == .dark
 
-    private var searchBar: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-            TextField("搜索设备名、主机名或 IP", text: $searchText)
-                .textFieldStyle(.plain)
-                .font(.system(size: 11.5))
-            if !searchText.isEmpty {
+        return HStack(spacing: 3) {
+            ForEach(appState.tailscaleEndpoints) { ep in
+                let isSelected = ep.endpointTag == active.endpointTag
                 Button {
-                    searchText = ""
+                    withAnimation(.snappy(duration: 0.22)) {
+                        selectedEndpointTag = ep.endpointTag
+                        selectedPeerTarget = nil
+                    }
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                    Text(ep.endpointTag.isEmpty ? "Tailscale" : ep.endpointTag)
+                        .font(.system(size: 11, weight: isSelected ? .semibold : .medium, design: .rounded))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                    .fill(isDark ? Color.white.opacity(0.14) : Color.white.opacity(0.92))
+                                    .matchedGeometryEffect(id: "tsEndpointPill", in: endpointNamespace)
+                            }
+                        }
+                        .foregroundStyle(isSelected ? .primary : .secondary)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .padding(3)
         .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.primary.opacity(0.06))
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isDark ? Color.black.opacity(0.24) : Color.black.opacity(0.05))
         )
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
     }
 
-    private func statusCard(_ endpoint: TailscaleEndpointStatus) -> some View {
+    // MARK: - Status Hero Card
+
+    private func statusHeroCard(_ endpoint: TailscaleEndpointStatus) -> some View {
+        let isDark = colorScheme == .dark
         let candidates = endpoint.exitNodeCandidates
-        return CardContainer(padding: 10) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "network")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    Text("状态")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
+        let stateColor = backendStateColor(endpoint.backendState)
+        let subtitle = !endpoint.networkName.isEmpty
+            ? endpoint.networkName
+            : (endpoint.endpointTag.isEmpty ? "Tailnet 状态" : endpoint.endpointTag)
+
+        return CardContainer(padding: 12, cornerRadius: 14, tint: stateColor) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 9) {
+                    IconSquircleBadge(
+                        systemImage: "network",
+                        tint: stateColor,
+                        size: 30,
+                        iconSize: 13.5
+                    )
+
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("Tailscale 网络")
+                            .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                        Text(subtitle)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
                     Spacer()
-                    StatusDotView(color: backendStateColor(endpoint.backendState), size: 7)
-                    Text(endpoint.stateText.isEmpty ? endpoint.backendState : endpoint.stateText)
-                        .font(.system(size: 11.5, weight: .medium))
+
+                    HStack(spacing: 5) {
+                        StatusDotView(color: stateColor, size: 6.5)
+                        Text(endpoint.stateText.isEmpty ? endpoint.backendState : endpoint.stateText)
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(stateColor)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3.5)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(stateColor.opacity(isDark ? 0.16 : 0.11))
+                    )
                 }
 
                 if endpoint.isRunning, let selfPeer = endpoint.selfPeer {
-                    Divider()
                     Button {
-                        selectedPeerTarget = .selfDevice
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "desktopcomputer")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                            Text("本机设备")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 1) {
-                                Text(selfPeer.displayName)
-                                    .font(.system(size: 11.5, weight: .medium))
-                                    .lineLimit(1)
-                                if let ip = selfPeer.ipv4 {
-                                    Text(ip)
-                                        .font(.system(size: 10, design: .monospaced))
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(.tertiary)
+                        withAnimation(.snappy(duration: 0.22)) {
+                            selectedPeerTarget = .selfDevice
                         }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: TailscaleOSIcon.symbol(for: selfPeer.os))
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: 24, height: 24)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(Color.accentColor.opacity(isDark ? 0.18 : 0.12))
+                                )
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("本机设备")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                Text(selfPeer.displayName)
+                                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 4)
+
+                            if let ip = selfPeer.ipv4 {
+                                Text(ip)
+                                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(selfRowHovered ? .primary : .tertiary)
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(
+                                    isDark
+                                        ? Color.black.opacity(selfRowHovered ? 0.30 : 0.20)
+                                        : Color.black.opacity(selfRowHovered ? 0.065 : 0.035)
+                                )
+                        )
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TactilePillButtonStyle())
+                    .onHover { selfRowHovered = $0 }
                 }
 
                 if endpoint.isRunning && !candidates.isEmpty {
-                    Divider()
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.uturn.right.circle")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Image(systemName: "globe.asia.australia.fill")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(endpoint.exitNode != nil ? Color.accentColor : .secondary)
                         Text("出口节点")
-                            .font(.system(size: 11.5))
+                            .font(.system(size: 11.5, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
+
                         Spacer()
+
                         Menu {
                             Button {
                                 appState.setTailscaleExitNode(endpointTag: endpoint.endpointTag, stableID: "")
@@ -259,70 +287,74 @@ struct TailscaleTabView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Text(endpoint.exitNode?.displayName ?? "未启用")
-                                    .font(.system(size: 11.5, weight: .medium))
-                                    .foregroundStyle(endpoint.exitNode != nil ? Color.accentColor : Color.primary)
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(endpoint.exitNode != nil ? Color.accentColor : .primary)
                                     .lineLimit(1)
                                 Image(systemName: "chevron.up.chevron.down")
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 8.5, weight: .bold))
                                     .foregroundStyle(.secondary)
                             }
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4.5)
                             .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color.primary.opacity(0.06))
+                                Capsule(style: .continuous)
+                                    .fill(
+                                        endpoint.exitNode != nil
+                                            ? Color.accentColor.opacity(isDark ? 0.20 : 0.13)
+                                            : (isDark
+                                                ? Color.white.opacity(exitNodeHovered ? 0.13 : 0.08)
+                                                : Color.black.opacity(exitNodeHovered ? 0.08 : 0.045))
+                                    )
                             )
+                            .contentShape(Rectangle())
                         }
                         .menuStyle(.borderlessButton)
                         .fixedSize()
+                        .onHover { exitNodeHovered = $0 }
                     }
+                    .padding(.horizontal, 2)
                 }
 
                 if !endpoint.authURL.isEmpty {
-                    Divider()
                     HStack(spacing: 8) {
                         if let url = URL(string: endpoint.authURL),
                            url.scheme == "http" || url.scheme == "https" {
                             Button {
                                 NSWorkspace.shared.open(url)
                             } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "safari")
+                                HStack(spacing: 5) {
+                                    Image(systemName: "safari.fill")
                                     Text("打开登录认证链接")
                                 }
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 5)
+                                .padding(.vertical, 7)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(Color.accentColor.opacity(0.15))
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .fill(Color.accentColor.gradient)
                                 )
-                                .foregroundStyle(Color.accentColor)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(TactilePillButtonStyle())
                         }
 
-                        Button {
+                        HoverIconButton(
+                            systemImage: "doc.on.doc",
+                            size: 28,
+                            iconSize: 11.5,
+                            helpText: "复制认证链接"
+                        ) {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(endpoint.authURL, forType: .string)
-                        } label: {
-                            Image(systemName: "doc.on.doc")
-                                .font(.system(size: 11))
-                                .frame(width: 26, height: 24)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(Color.primary.opacity(0.06))
-                                )
-                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .help("复制认证链接")
                     }
                 }
             }
         }
     }
+
+    // MARK: - User Group Peer Sections
 
     @ViewBuilder
     private func peerSections(_ endpoint: TailscaleEndpointStatus) -> some View {
@@ -342,38 +374,66 @@ struct TailscaleTabView: View {
         if filteredGroups.isEmpty {
             VStack(spacing: 6) {
                 Text(query.isEmpty ? "暂无对等设备" : "没有匹配的设备")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 20)
+            .padding(.vertical, 22)
         } else {
             ForEach(filteredGroups, id: \.0.id) { group, peers in
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(group.headerTitle.isEmpty ? "设备" : group.headerTitle)
-                            .font(.system(size: 11, weight: .semibold))
+                        Text(group.headerTitle.isEmpty ? "网络设备" : group.headerTitle)
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .foregroundStyle(.secondary)
                         Spacer()
                         let onlineCount = peers.filter(\.online).count
-                        Text("\(onlineCount)/\(peers.count) 在线")
-                            .font(.system(size: 10))
-                            .monospacedDigit()
-                            .foregroundStyle(.tertiary)
+                        PillBadge(
+                            text: "\(onlineCount)/\(peers.count) 在线",
+                            tint: onlineCount > 0 ? Color(red: 0.18, green: 0.80, blue: 0.44) : .secondary
+                        )
                     }
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, 3)
 
-                    VStack(spacing: 5) {
+                    VStack(spacing: 6) {
                         ForEach(peers) { peer in
                             TailscalePeerRowView(
                                 peer: peer,
-                                onOpen: { selectedPeerTarget = .peer(stableID: peer.stableID) }
+                                onOpen: {
+                                    withAnimation(.snappy(duration: 0.22)) {
+                                        selectedPeerTarget = .peer(stableID: peer.stableID)
+                                    }
+                                }
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    private func placeholderView(icon: String, tint: Color, title: String, subtitle: String?) -> some View {
+        VStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(tint.opacity(0.13))
+                    .frame(width: 48, height: 48)
+                Image(systemName: icon)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(tint)
+            }
+            Text(title)
+                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(.secondary)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 26)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func resolvePeer(_ target: PeerTarget, in endpoint: TailscaleEndpointStatus) -> TailscalePeer? {
@@ -387,27 +447,78 @@ struct TailscaleTabView: View {
 
     private func backendStateColor(_ state: String) -> Color {
         switch state {
-        case "Running": return .green
-        case "Starting": return .orange
-        case "NeedsLogin", "NeedsMachineAuth": return .red
+        case "Running": return Color(red: 0.18, green: 0.82, blue: 0.45)
+        case "Starting": return Color(red: 0.98, green: 0.65, blue: 0.16)
+        case "NeedsLogin", "NeedsMachineAuth": return Color(red: 0.96, green: 0.30, blue: 0.32)
         default: return .secondary
         }
     }
 }
 
+// MARK: - OS Icon Mapper
+
+private enum TailscaleOSIcon {
+    static func symbol(for os: String) -> String {
+        let lower = os.lowercased()
+        if lower.contains("mac") || lower.contains("darwin") {
+            return "laptopcomputer"
+        }
+        if lower.contains("ios") || lower.contains("iphone") {
+            return "iphone"
+        }
+        if lower.contains("ipad") {
+            return "ipad"
+        }
+        if lower.contains("android") {
+            return "iphone.gen2"
+        }
+        if lower.contains("windows") {
+            return "pc"
+        }
+        if lower.contains("linux") || lower.contains("freebsd") {
+            return "server.rack"
+        }
+        return "desktopcomputer"
+    }
+}
+
+// MARK: - Peer Row Glass Card
+
 private struct TailscalePeerRowView: View {
     let peer: TailscalePeer
     let onOpen: () -> Void
 
-    var body: some View {
-        Button(action: onOpen) {
-            HStack(spacing: 8) {
-                StatusDotView(color: peer.online ? .green : Color.secondary.opacity(0.4), size: 7)
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let onlineColor = Color(red: 0.18, green: 0.82, blue: 0.45)
+
+        Button(action: onOpen) {
+            HStack(spacing: 10) {
+                ZStack(alignment: .bottomTrailing) {
+                    IconSquircleBadge(
+                        systemImage: TailscaleOSIcon.symbol(for: peer.os),
+                        tint: peer.online ? .accentColor : .secondary,
+                        size: 30,
+                        iconSize: 13
+                    )
+
+                    Circle()
+                        .fill(peer.online ? onlineColor : Color.secondary.opacity(0.45))
+                        .frame(width: 7.5, height: 7.5)
+                        .overlay(
+                            Circle()
+                                .strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.4)
+                        )
+                        .offset(x: 2, y: 2)
+                }
+
+                VStack(alignment: .leading, spacing: 2.5) {
+                    HStack(spacing: 4.5) {
                         Text(peer.displayName)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .foregroundStyle(peer.online ? .primary : .secondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -422,43 +533,55 @@ private struct TailscalePeerRowView: View {
                             PillBadge(text: "共享", tint: .orange)
                         }
                         if peer.online && !peer.sshHostKeys.isEmpty {
-                            PillBadge(text: "SSH", tint: .green)
+                            PillBadge(text: "SSH", tint: onlineColor)
                         }
                     }
 
-                    if let ip = peer.ipv4 ?? peer.tailscaleIPs.first {
-                        Text(ip)
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                    HStack(spacing: 5) {
+                        if let ip = peer.ipv4 ?? peer.tailscaleIPs.first {
+                            Text(ip)
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        if !peer.os.isEmpty {
+                            Text("· \(peer.os)")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                        }
                     }
                 }
 
                 Spacer(minLength: 4)
 
-                if !peer.os.isEmpty {
-                    Text(peer.os)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
-                }
-
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(isHovered ? .primary : .tertiary)
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 7)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.75))
+                RoundedRectangle(cornerRadius: 11.5, style: .continuous)
+                    .fill(
+                        isDark
+                            ? Color.white.opacity(isHovered ? 0.105 : 0.06)
+                            : Color.white.opacity(isHovered ? 0.88 : 0.66)
+                    )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: 11.5, style: .continuous)
+                    .strokeBorder(
+                        isDark
+                            ? Color.white.opacity(isHovered ? 0.18 : 0.08)
+                            : Color.black.opacity(isHovered ? 0.10 : 0.05),
+                        lineWidth: 0.6
+                    )
             )
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TactilePillButtonStyle())
+        .onHover { isHovered = $0 }
         .contextMenu {
             if let ip = peer.ipv4 ?? peer.tailscaleIPs.first {
                 Button("复制 IP (\(ip))") {
@@ -479,6 +602,8 @@ private struct TailscalePeerRowView: View {
     }
 }
 
+// MARK: - Peer Inspector Detail View
+
 private struct TailscalePeerDetailView: View {
     let appState: AppState
     let endpoint: TailscaleEndpointStatus
@@ -487,49 +612,83 @@ private struct TailscalePeerDetailView: View {
     let onBack: () -> Void
 
     @State private var copiedKey: String?
+    @State private var hoveredCopyKey: String?
+    @State private var backHovered: Bool = false
+    @State private var logoutHovered: Bool = false
     @State private var confirmingLogout: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
+        let isDark = colorScheme == .dark
+        let onlineColor = Color(red: 0.18, green: 0.80, blue: 0.44)
+
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
                 Button(action: onBack) {
-                    HStack(spacing: 3) {
+                    HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 10.5, weight: .bold))
                         Text("Tailscale")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
                     }
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(
+                                isDark
+                                    ? Color.white.opacity(backHovered ? 0.14 : 0.07)
+                                    : Color.black.opacity(backHovered ? 0.08 : 0.04)
+                            )
+                    )
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TactilePillButtonStyle())
+                .onHover { backHovered = $0 }
 
                 Spacer()
 
-                Text(peer.displayName)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
                 PillBadge(
                     text: peer.online ? "在线" : "离线",
-                    tint: peer.online ? .green : .secondary
+                    tint: peer.online ? onlineColor : .secondary
                 )
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 14)
+            .padding(.top, 2)
 
-            Divider()
-
-            ScrollView {
+            ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 10) {
-                    if isSelf && !endpoint.networkName.isEmpty {
-                        sectionCard("网络") {
-                            infoLine("Tailnet", endpoint.networkName)
+                    // Device Hero Card
+                    CardContainer(padding: 12, cornerRadius: 14, tint: peer.online ? .accentColor : nil) {
+                        HStack(spacing: 11) {
+                            IconSquircleBadge(
+                                systemImage: TailscaleOSIcon.symbol(for: peer.os),
+                                tint: peer.online ? .accentColor : .secondary,
+                                size: 36,
+                                iconSize: 16
+                            )
+
+                            VStack(alignment: .leading, spacing: 2.5) {
+                                HStack(spacing: 5) {
+                                    Text(peer.displayName)
+                                        .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                                        .lineLimit(1)
+                                    if isSelf {
+                                        PillBadge(text: "本机", tint: .accentColor)
+                                    }
+                                }
+
+                                Text(deviceSubtitle)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 0)
                         }
                     }
 
-                    sectionCard("地址（点击复制）") {
+                    sectionCard("网络地址（点击复制）", icon: "link") {
                         if !peer.magicDNSName.isEmpty {
                             copyableLine(id: "dns", label: "MagicDNS", value: peer.magicDNSName)
                         }
@@ -552,9 +711,12 @@ private struct TailscalePeerDetailView: View {
                         )
                     }
 
-                    sectionCard("详细信息") {
+                    sectionCard("设备详情", icon: "info.circle") {
+                        if isSelf && !endpoint.networkName.isEmpty {
+                            infoLine("Tailnet", endpoint.networkName)
+                        }
                         if !peer.os.isEmpty {
-                            infoLine("系统", peer.os)
+                            infoLine("操作系统", peer.os)
                         }
                         infoLine("密钥有效期", keyExpiryText)
                         if !peer.online && peer.lastSeen > 0 {
@@ -576,21 +738,29 @@ private struct TailscalePeerDetailView: View {
                         Button {
                             confirmingLogout = true
                         } label: {
-                            HStack(spacing: 5) {
+                            HStack(spacing: 6) {
                                 Image(systemName: "rectangle.portrait.and.arrow.right")
                                 Text("退出 Tailscale 网络")
                             }
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .foregroundStyle(.red)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 7)
+                            .padding(.vertical, 8.5)
                             .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color.red.opacity(0.1))
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .fill(Color.red.opacity(logoutHovered ? 0.18 : 0.11))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .strokeBorder(
+                                        Color.red.opacity(logoutHovered ? 0.40 : 0.20),
+                                        lineWidth: 0.65
+                                    )
                             )
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TactilePillButtonStyle())
+                        .onHover { logoutHovered = $0 }
                         .alert("确认退出 Tailscale？", isPresented: $confirmingLogout) {
                             Button("取消", role: .cancel) {}
                             Button("退出登录", role: .destructive) {
@@ -602,10 +772,19 @@ private struct TailscalePeerDetailView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 14)
+                .padding(.top, 2)
+                .padding(.bottom, 12)
             }
         }
+    }
+
+    private var deviceSubtitle: String {
+        var parts: [String] = []
+        if !peer.os.isEmpty { parts.append(peer.os) }
+        if !endpoint.networkName.isEmpty { parts.append(endpoint.networkName) }
+        if parts.isEmpty, let ip = peer.ipv4 { parts.append(ip) }
+        return parts.joined(separator: " · ")
     }
 
     private var keyExpiryText: String {
@@ -618,13 +797,19 @@ private struct TailscalePeerDetailView: View {
 
     private func sectionCard<Content: View>(
         _ title: String,
+        icon: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        CardContainer(padding: 9) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+        CardContainer(padding: 11, cornerRadius: 13) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 5) {
+                    Image(systemName: icon)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                    Text(title)
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
                 content()
             }
         }
@@ -633,9 +818,9 @@ private struct TailscalePeerDetailView: View {
     private func infoLine(_ label: String, _ value: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Text(label)
-                .font(.system(size: 11))
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
-                .frame(width: 64, alignment: .leading)
+                .frame(width: 66, alignment: .leading)
             Text(value)
                 .font(.system(size: 11, design: .monospaced))
                 .textSelection(.enabled)
@@ -645,36 +830,60 @@ private struct TailscalePeerDetailView: View {
     }
 
     private func copyableLine(id: String, label: String, value: String) -> some View {
-        Button {
+        let isCopied = copiedKey == id
+        let isHovered = hoveredCopyKey == id
+        let isDark = colorScheme == .dark
+
+        return Button {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(value, forType: .string)
-            copiedKey = id
+            withAnimation(.snappy(duration: 0.2)) {
+                copiedKey = id
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
                 if copiedKey == id {
-                    copiedKey = nil
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        copiedKey = nil
+                    }
                 }
             }
         } label: {
             HStack(spacing: 6) {
                 Text(label)
-                    .font(.system(size: 11))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
-                    .frame(width: 64, alignment: .leading)
+                    .frame(width: 62, alignment: .leading)
+
                 Text(value)
                     .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .trailing)
-                Image(systemName: copiedKey == id ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 10))
-                    .foregroundStyle(copiedKey == id ? .green : .secondary)
-                    .frame(width: 14)
+
+                Image(systemName: isCopied ? "checkmark.circle.fill" : "doc.on.doc")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(isCopied ? Color(red: 0.18, green: 0.80, blue: 0.44) : .secondary)
+                    .frame(width: 16)
             }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4.5)
+            .background(
+                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                    .fill(
+                        isHovered
+                            ? (isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.045))
+                            : Color.clear
+                    )
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hoveredCopyKey = $0 ? id : (hoveredCopyKey == id ? nil : hoveredCopyKey) }
     }
 }
+
+// MARK: - Live Streaming Ping Telemetry Card
 
 private struct TailscalePingCardView: View {
     let appState: AppState
@@ -688,13 +897,22 @@ private struct TailscalePingCardView: View {
     @State private var pingTask: Task<Void, Never>?
 
     var body: some View {
-        CardContainer(padding: 9) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("实时 Ping")
+        let pingTint: Color = (latest?.isDirect ?? true)
+            ? Color(red: 0.16, green: 0.80, blue: 0.50)
+            : Color(red: 0.22, green: 0.60, blue: 1.0)
+
+        CardContainer(padding: 11, cornerRadius: 13, tint: latest != nil ? pingTint : nil) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "waveform.path.ecg")
                         .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(pingTint)
+                    Text("实时 Ping 探测")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(.secondary)
+
                     Spacer()
+
                     Button {
                         if isRunning {
                             stopPing()
@@ -706,18 +924,18 @@ private struct TailscalePingCardView: View {
                             Image(systemName: isRunning ? "stop.fill" : "play.fill")
                                 .font(.system(size: 9))
                             Text(isRunning ? "停止" : "开始")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
                         .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(isRunning ? Color.red.opacity(0.14) : Color.accentColor.opacity(0.14))
+                            Capsule(style: .continuous)
+                                .fill(isRunning ? Color.red.opacity(0.16) : Color.accentColor.opacity(0.16))
                         )
                         .foregroundStyle(isRunning ? Color.red : Color.accentColor)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TactilePillButtonStyle())
                 }
 
                 if let errorMessage {
@@ -727,63 +945,42 @@ private struct TailscalePingCardView: View {
                 }
 
                 if let latest {
-                    HStack {
-                        Text(connectionModeLabel(latest))
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline) {
+                        PillBadge(
+                            text: connectionModeLabel(latest),
+                            tint: pingTint
+                        )
                         Spacer()
                         Text(String(format: "%.1f ms", latest.latencyMs))
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(latest.isDirect ? .green : .blue)
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(pingTint)
                     }
 
                     if latest.isDirect && !latest.endpoint.isEmpty {
-                        HStack {
-                            Text("直连地址")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text(latest.endpoint)
-                                .font(.system(size: 10.5, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                        }
+                        routeDetailRow("直连地址", latest.endpoint)
                     } else if !latest.peerRelay.isEmpty {
-                        HStack {
-                            Text("Peer Relay")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text(latest.peerRelay)
-                                .font(.system(size: 10.5, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                        }
+                        routeDetailRow("Peer Relay", latest.peerRelay)
                     } else if !latest.derpRegionCode.isEmpty {
-                        HStack {
-                            Text("DERP 区域")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text(latest.derpRegionCode.uppercased())
-                                .font(.system(size: 10.5, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                        }
+                        routeDetailRow("DERP 区域", latest.derpRegionCode.uppercased())
                     }
 
                     SparklineChartView(
                         values: historyMicros,
-                        tint: latest.isDirect ? .green : .blue
+                        tint: pingTint
                     )
-                    .frame(height: 36)
+                    .frame(height: 38)
                 } else if isRunning {
                     HStack(spacing: 6) {
                         ProgressView()
                             .controlSize(.mini)
-                        Text("正在 Ping \(peerIP)…")
+                        Text("正在探测 \(peerIP)…")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
+                    .padding(.vertical, 4)
                 } else if errorMessage == nil {
-                    Text("点击「开始」测试到 \(peerIP) 的延迟与直连/中继状态")
+                    Text("点击「开始」持续探测到 \(peerIP) 的延迟与直连/中继路径")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                 }
@@ -794,8 +991,20 @@ private struct TailscalePingCardView: View {
         }
     }
 
+    private func routeDetailRow(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(value)
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private func connectionModeLabel(_ res: TailscalePingResponse) -> String {
-        if res.isDirect { return "直连 (Direct)" }
+        if res.isDirect { return "直连 Direct" }
         if !res.peerRelay.isEmpty { return "Peer 中继" }
         return "DERP 中继"
     }

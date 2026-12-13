@@ -5,37 +5,76 @@ struct PopoverRootView: View {
     let onOpenSettings: () -> Void
     let onQuit: () -> Void
 
+    @Namespace private var tabNamespace
+    @State private var serverSelectorHovered = false
+    @State private var quitHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        VStack(spacing: 0) {
-            headerBar
-            Divider()
+        let isDark = colorScheme == .dark
 
-            if let toast = appState.toastError {
-                toastBanner(toast)
+        ZStack {
+            VibrantPanelBackdrop()
+
+            // Subtle atmospheric top aura tinted by live connection state
+            RadialGradient(
+                colors: [
+                    appState.menuBarIndicator.color.opacity(isDark ? 0.16 : 0.10),
+                    Color.accentColor.opacity(isDark ? 0.06 : 0.04),
+                    Color.clear,
+                ],
+                center: .topLeading,
+                startRadius: 12,
+                endRadius: 300
+            )
+            .allowsHitTesting(false)
+
+            VStack(spacing: 0) {
+                headerBar
+
+                if let toast = appState.toastError {
+                    toastBanner(toast)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 8)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
+                if appState.activeServer != nil {
+                    tabSelector
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 6)
+                }
+
+                mainContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                footerBar
             }
-
-            if appState.activeServer != nil {
-                tabSelector
-                Divider()
-            }
-
-            mainContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            Divider()
-            footerBar
         }
-        .frame(width: 364, height: 500)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(width: 380, height: 536)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: isDark
+                            ? [Color.white.opacity(0.26), Color.white.opacity(0.07)]
+                            : [Color.white.opacity(0.85), Color.black.opacity(0.10)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.8
+                )
         )
     }
 
+    // MARK: - Control Center Hero Header
+
     private var headerBar: some View {
-        HStack(spacing: 8) {
+        let isDark = colorScheme == .dark
+        let indicator = appState.menuBarIndicator
+
+        return HStack(spacing: 10) {
             Menu {
                 if appState.servers.isEmpty {
                     Text("尚未添加远程实例")
@@ -58,124 +97,237 @@ struct PopoverRootView: View {
                     onOpenSettings()
                 }
             } label: {
-                HStack(spacing: 6) {
-                    StatusDotView(color: appState.menuBarIndicator.color, size: 8)
-                    Text(appState.activeServer?.displayName ?? "未配置实例")
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                HStack(spacing: 9) {
+                    ZStack(alignment: .bottomTrailing) {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        indicator.color.opacity(isDark ? 0.30 : 0.22),
+                                        Color.accentColor.opacity(isDark ? 0.22 : 0.14),
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: 32, height: 32)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(isDark ? 0.20 : 0.6), lineWidth: 0.5)
+                            )
+
+                        Image(systemName: "shippingbox.fill")
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [.primary, .primary.opacity(0.75)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: 32, height: 32)
+
+                        Circle()
+                            .fill(indicator.color)
+                            .frame(width: 8, height: 8)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5)
+                            )
+                            .offset(x: 2, y: 2)
+                    }
+
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        HStack(spacing: 4) {
+                            Text(appState.activeServer?.displayName ?? "未配置实例")
+                                .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Text(headerSubtitle)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
-                .padding(.horizontal, 8)
+                .padding(.leading, 6)
+                .padding(.trailing, 10)
                 .padding(.vertical, 5)
                 .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color.primary.opacity(0.06))
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(
+                            isDark
+                                ? Color.white.opacity(serverSelectorHovered ? 0.11 : 0.055)
+                                : Color.black.opacity(serverSelectorHovered ? 0.07 : 0.035)
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(
+                            Color.white.opacity(isDark ? (serverSelectorHovered ? 0.18 : 0.08) : 0.5),
+                            lineWidth: 0.5
+                        )
                 )
                 .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
             .fixedSize(horizontal: false, vertical: true)
+            .onHover { serverSelectorHovered = $0 }
 
             Spacer(minLength: 4)
 
-            if appState.activeServer != nil {
-                Button {
-                    appState.reconnectNow()
-                } label: {
-                    Group {
-                        if case .connecting = appState.connectionPhase {
-                            ProgressView()
-                                .controlSize(.mini)
-                        } else {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 12, weight: .medium))
-                        }
+            HStack(spacing: 6) {
+                if appState.activeServer != nil {
+                    let isConnecting: Bool = {
+                        if case .connecting = appState.connectionPhase { return true }
+                        return false
+                    }()
+                    HoverIconButton(
+                        systemImage: "arrow.clockwise",
+                        size: 30,
+                        iconSize: 12.5,
+                        isSpinning: isConnecting,
+                        helpText: "重新连接当前实例"
+                    ) {
+                        appState.reconnectNow()
                     }
-                    .frame(width: 26, height: 26)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.primary.opacity(0.05))
-                    )
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .help("重新连接当前实例")
-            }
 
-            Button(action: onOpenSettings) {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .frame(width: 26, height: 26)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.primary.opacity(0.05))
-                    )
-                    .contentShape(Rectangle())
+                HoverIconButton(
+                    systemImage: "slider.horizontal.3",
+                    size: 30,
+                    iconSize: 12.5,
+                    helpText: "实例与偏好设置",
+                    action: onOpenSettings
+                )
             }
-            .buttonStyle(.plain)
-            .help("实例与偏好设置")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
     }
 
-    private func toastBanner(_ message: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 11))
-                .foregroundStyle(.orange)
-            Text(message)
-                .font(.system(size: 11))
-                .lineLimit(2)
-            Spacer(minLength: 4)
-            Button {
-                appState.dismissToast()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
+    private var headerSubtitle: String {
+        guard let server = appState.activeServer else {
+            return "点击添加远程 sing-box"
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Color.orange.opacity(0.14))
+        if let version = appState.serverVersion, !version.version.isEmpty {
+            return "\(appState.menuBarIndicator.title) · v\(version.version)"
+        }
+        return "\(appState.menuBarIndicator.title) · \(server.url)"
     }
+
+    // MARK: - Sliding Glass Capsule Tab Bar
 
     private var tabSelector: some View {
-        HStack(spacing: 3) {
+        let isDark = colorScheme == .dark
+
+        return HStack(spacing: 3) {
             ForEach(PopoverTab.allCases) { tab in
                 let isSelected = appState.selectedTab == tab
                 Button {
-                    appState.selectedTab = tab
+                    withAnimation(.snappy(duration: 0.25, extraBounce: 0.05)) {
+                        appState.selectedTab = tab
+                    }
                 } label: {
-                    HStack(spacing: 3) {
+                    HStack(spacing: 4) {
                         Image(systemName: tab.systemImage)
-                            .font(.system(size: 10.5))
+                            .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
                         Text(tab.title)
-                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium, design: .rounded))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 5)
+                    .padding(.vertical, 6)
                     .padding(.horizontal, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(isSelected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.001))
-                    )
+                    .background {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                                .fill(
+                                    isDark
+                                        ? Color.white.opacity(0.15)
+                                        : Color.white.opacity(0.92)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                                        .strokeBorder(
+                                            Color.white.opacity(isDark ? 0.22 : 0.9),
+                                            lineWidth: 0.5
+                                        )
+                                )
+                                .shadow(
+                                    color: Color.black.opacity(isDark ? 0.28 : 0.08),
+                                    radius: 4,
+                                    x: 0,
+                                    y: 1.5
+                                )
+                                .matchedGeometryEffect(id: "activeTabPill", in: tabNamespace)
+                        }
+                    }
+                    .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                     .contentShape(Rectangle())
-                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(3.5)
+        .background(
+            RoundedRectangle(cornerRadius: 11.5, style: .continuous)
+                .fill(isDark ? Color.black.opacity(0.26) : Color.black.opacity(0.055))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 11.5, style: .continuous)
+                .strokeBorder(
+                    isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05),
+                    lineWidth: 0.5
+                )
+        )
     }
+
+    // MARK: - Toast Alert
+
+    private func toastBanner(_ message: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(.orange)
+            Text(message)
+                .font(.system(size: 11.5, weight: .medium))
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            Button {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    appState.dismissToast()
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.orange.opacity(0.16))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.orange.opacity(0.32), lineWidth: 0.6)
+        )
+    }
+
+    // MARK: - Main Content & Empty/Error States
 
     @ViewBuilder
     private var mainContent: some View {
@@ -184,10 +336,11 @@ struct PopoverRootView: View {
         } else if case .error(let message, _) = appState.connectionPhase {
             errorStateView(message: message)
         } else if case .connecting = appState.connectionPhase, appState.serviceStatus == nil {
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 ProgressView()
+                    .controlSize(.regular)
                 Text("正在连接 \(appState.activeServer?.displayName ?? "")…")
-                    .font(.system(size: 12))
+                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -208,51 +361,91 @@ struct PopoverRootView: View {
     }
 
     private var noServerView: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "server.rack")
-                .font(.system(size: 32))
-                .foregroundStyle(.secondary)
-            Text("尚未配置远程 sing-box 实例")
-                .font(.system(size: 13, weight: .semibold))
-            Text("添加一个或多个远程后端地址和 Secret Key，即可在菜单栏实时监控与切换节点。")
+        VStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(Color.accentColor.opacity(0.12))
+                    .frame(width: 62, height: 62)
+                Image(systemName: "server.rack")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+            }
+            Text("添加远程 sing-box 实例")
+                .font(.system(size: 14.5, weight: .semibold, design: .rounded))
+            Text("配置远程后端地址与 Secret Key，即可在顶部菜单栏实时监控流量、测速切换节点与管理 Tailscale。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 28)
-            Button("添加远程实例") {
+                .lineSpacing(2)
+                .padding(.horizontal, 34)
+            Button {
                 onOpenSettings()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "plus.circle.fill")
+                    Text("立即配置实例")
+                }
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(Color.accentColor.gradient)
+                )
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.regular)
+            .buttonStyle(TactilePillButtonStyle())
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func errorStateView(message: String) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: "wifi.exclamationmark")
-                .font(.system(size: 30))
-                .foregroundStyle(.red)
+        VStack(spacing: 13) {
+            ZStack {
+                Circle()
+                    .fill(Color.red.opacity(0.14))
+                    .frame(width: 58, height: 58)
+                Image(systemName: "wifi.exclamationmark")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(.red)
+            }
             Text("无法连接到远程实例")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
             Text(message)
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 24)
-            HStack(spacing: 8) {
-                Button("立即重试") {
+                .lineSpacing(2)
+                .padding(.horizontal, 28)
+            HStack(spacing: 10) {
+                Button {
                     appState.reconnectNow()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.clockwise")
+                        Text("立即重试")
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Capsule(style: .continuous).fill(Color.accentColor.gradient))
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .buttonStyle(TactilePillButtonStyle())
 
-                Button("检查实例配置") {
+                Button {
                     onOpenSettings()
+                } label: {
+                    Text("检查配置")
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.08)))
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(TactilePillButtonStyle())
             }
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -260,30 +453,38 @@ struct PopoverRootView: View {
     private var serviceNotStartedView: some View {
         let statusType = appState.serviceStatus?.status ?? .idle
         let errMsg = appState.serviceStatus?.errorMessage ?? ""
-        return VStack(spacing: 10) {
-            Image(systemName: statusType == .fatal ? "exclamationmark.octagon" : "pause.circle")
-                .font(.system(size: 30))
-                .foregroundStyle(statusType == .fatal ? .red : .secondary)
+        let tint: Color = statusType == .fatal ? .red : .secondary
+
+        return VStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(tint.opacity(0.14))
+                    .frame(width: 56, height: 56)
+                Image(systemName: statusType == .fatal ? "exclamationmark.octagon.fill" : "pause.circle.fill")
+                    .font(.system(size: 24))
+                    .foregroundStyle(tint)
+            }
             Text("sing-box 服务\(statusType.displayTitle)")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
             if !errMsg.isEmpty {
                 Text(errMsg)
-                    .font(.system(size: 11))
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, 26)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    // MARK: - Minimal Floating Footer
+
     private var footerBar: some View {
         HStack(spacing: 8) {
-            if let version = appState.serverVersion, !version.version.isEmpty {
-                Text("sing-box \(version.version)")
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-            } else if let server = appState.activeServer {
+            if let server = appState.activeServer {
+                Image(systemName: "link")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(.tertiary)
                 Text(server.url)
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(.secondary)
@@ -291,25 +492,32 @@ struct PopoverRootView: View {
                     .truncationMode(.middle)
             } else {
                 Text("SingBox Widget")
-                    .font(.system(size: 10.5))
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.secondary)
             }
 
             Spacer()
 
-            Text(appState.menuBarIndicator.title)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-
-            Button("退出") {
-                onQuit()
+            Button(action: onQuit) {
+                HStack(spacing: 3.5) {
+                    Image(systemName: "power")
+                        .font(.system(size: 9.5, weight: .semibold))
+                    Text("退出")
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .foregroundStyle(quitHovered ? Color.red : Color.secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(quitHovered ? Color.red.opacity(0.14) : Color.primary.opacity(0.05))
+                )
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .font(.system(size: 10.5))
-            .foregroundStyle(.secondary)
-            .contentShape(Rectangle())
+            .buttonStyle(TactilePillButtonStyle())
+            .onHover { quitHovered = $0 }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
     }
 }
