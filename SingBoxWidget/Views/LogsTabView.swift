@@ -7,8 +7,6 @@ struct LogsTabView: View {
 
     @State private var searchText: String = ""
     @State private var frozenEntries: [DaemonLogEntry]?
-    @State private var levelHovered: Bool = false
-    @State private var wrapHovered: Bool = false
     @State private var copiedFeedback: Bool = false
     @Environment(\.colorScheme) private var colorScheme
 
@@ -21,11 +19,13 @@ struct LogsTabView: View {
 
     private var filteredEntries: [DaemonLogEntry] {
         let effective = appState.effectiveLogLevel
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query.isEmpty {
+            return sourceEntries.filter { $0.level <= effective }
+        }
         return sourceEntries.filter { entry in
-            guard entry.level <= effective else { return false }
-            if query.isEmpty { return true }
-            return entry.plainText.lowercased().contains(query)
+            entry.level <= effective
+                && entry.plainText.range(of: query, options: [.caseInsensitive, .literal]) != nil
         }
     }
 
@@ -123,91 +123,17 @@ struct LogsTabView: View {
             }
 
             HStack(spacing: 7) {
-                // Persisted Log Level Filter
-                Menu {
-                    ForEach(LogLevelFilterPreference.allCases) { pref in
-                        Button {
-                            appState.setLogLevelFilter(pref)
-                        } label: {
-                            HStack {
-                                Text(pref.displayTitle(defaultLevel: appState.defaultLogLevel))
-                                if appState.logLevelFilter == pref {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4.5) {
-                        Image(systemName: "line.3.horizontal.decrease.circle")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(levelTint(appState.effectiveLogLevel))
-                        Text("级别：\(appState.logLevelFilter.displayTitle(defaultLevel: appState.defaultLogLevel))")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .lineLimit(1)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8.5, style: .continuous)
-                            .fill(
-                                isDark
-                                    ? Color.white.opacity(levelHovered ? 0.13 : 0.07)
-                                    : Color.white.opacity(levelHovered ? 0.90 : 0.70)
-                            )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8.5, style: .continuous)
-                            .strokeBorder(
-                                isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.07),
-                                lineWidth: 0.5
-                            )
-                    )
-                    .contentShape(Rectangle())
+                LogLevelFilterButton(
+                    currentPreference: appState.logLevelFilter,
+                    defaultLevel: appState.defaultLogLevel,
+                    tint: levelTint(appState.effectiveLogLevel)
+                ) { pref in
+                    appState.setLogLevelFilter(pref)
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .onHover { levelHovered = $0 }
 
-                // Persisted Line Wrap Toggle
-                Button {
+                LogWrapToggleButton(isWrapped: appState.logWrapLines) {
                     appState.setLogWrapLines(!appState.logWrapLines)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "text.word.spacing")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text("自动换行")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    }
-                    .foregroundStyle(appState.logWrapLines ? Color.accentColor : Color.secondary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8.5, style: .continuous)
-                            .fill(
-                                appState.logWrapLines
-                                    ? Color.accentColor.opacity(isDark ? 0.20 : 0.13)
-                                    : (isDark
-                                        ? Color.white.opacity(wrapHovered ? 0.12 : 0.06)
-                                        : Color.black.opacity(wrapHovered ? 0.08 : 0.04))
-                            )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8.5, style: .continuous)
-                            .strokeBorder(
-                                appState.logWrapLines
-                                    ? Color.accentColor.opacity(0.32)
-                                    : Color.clear,
-                                lineWidth: 0.5
-                            )
-                    )
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(TactilePillButtonStyle())
-                .onHover { wrapHovered = $0 }
 
                 Spacer(minLength: 4)
 
@@ -293,6 +219,7 @@ struct LogsTabView: View {
                                 wrapLines: appState.logWrapLines,
                                 isDark: isDark
                             )
+                            .equatable()
                             .id(entry.id)
                         }
                     }
@@ -387,11 +314,122 @@ struct LogsTabView: View {
     }
 }
 
-private struct LogLineRowView: View {
+private struct LogLevelFilterButton: View {
+    let currentPreference: LogLevelFilterPreference
+    let defaultLevel: DaemonLogLevel?
+    let tint: Color
+    let onSelect: (LogLevelFilterPreference) -> Void
+
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        Menu {
+            ForEach(LogLevelFilterPreference.allCases) { pref in
+                Button {
+                    onSelect(pref)
+                } label: {
+                    HStack {
+                        Text(pref.displayTitle(defaultLevel: defaultLevel))
+                        if currentPreference == pref {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4.5) {
+                Image(systemName: "line.3.horizontal.decrease.circle")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(tint)
+                Text("级别：\(currentPreference.displayTitle(defaultLevel: defaultLevel))")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                    .fill(
+                        isDark
+                            ? Color.white.opacity(isHovered ? 0.13 : 0.07)
+                            : Color.white.opacity(isHovered ? 0.90 : 0.70)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                    .strokeBorder(
+                        isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.07),
+                        lineWidth: 0.5
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .onHover { isHovered = $0 }
+    }
+}
+
+private struct LogWrapToggleButton: View {
+    let isWrapped: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "text.word.spacing")
+                    .font(.system(size: 10, weight: .semibold))
+                Text("自动换行")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+            }
+            .foregroundStyle(isWrapped ? Color.accentColor : Color.secondary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                    .fill(
+                        isWrapped
+                            ? Color.accentColor.opacity(isDark ? 0.20 : 0.13)
+                            : (isDark
+                                ? Color.white.opacity(isHovered ? 0.12 : 0.06)
+                                : Color.black.opacity(isHovered ? 0.08 : 0.04))
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                    .strokeBorder(
+                        isWrapped ? Color.accentColor.opacity(0.32) : Color.clear,
+                        lineWidth: 0.5
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePillButtonStyle())
+        .onHover { isHovered = $0 }
+    }
+}
+
+private struct LogLineRowView: View, Equatable {
     let entry: DaemonLogEntry
     let highlight: String
     let wrapLines: Bool
     let isDark: Bool
+
+    nonisolated static func == (lhs: LogLineRowView, rhs: LogLineRowView) -> Bool {
+        lhs.entry.id == rhs.entry.id
+            && lhs.highlight == rhs.highlight
+            && lhs.wrapLines == rhs.wrapLines
+            && lhs.isDark == rhs.isDark
+    }
 
     var body: some View {
         Text(ANSIParser.attributedString(for: entry.message, highlight: highlight, isDark: isDark))

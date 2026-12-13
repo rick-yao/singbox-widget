@@ -105,6 +105,8 @@ public final class AppState {
     public private(set) var groupsError: String?
 
     public private(set) var connectionRows: [String: ConnectionRow] = [:]
+    public private(set) var activeConnectionCount: Int = 0
+    public private(set) var closedConnectionCount: Int = 0
     public private(set) var connectionsLoaded: Bool = false
     public private(set) var connectionsError: String?
     public private(set) var connectionsUnsupported: Bool = false
@@ -721,6 +723,8 @@ public final class AppState {
         pendingSelections = [:]
         expandedGroupTags = []
         connectionRows = [:]
+        activeConnectionCount = 0
+        closedConnectionCount = 0
         connectionsLoaded = false
         connectionsError = nil
         connectionsUnsupported = false
@@ -965,9 +969,15 @@ public final class AppState {
                     for try await fetched in client.subscribeGroups() {
                         guard let self, self.generation == gen else { return }
                         attempt = 0
-                        self.groups = fetched
-                        self.groupsLoaded = true
-                        self.groupsError = nil
+                        if self.groups != fetched {
+                            self.groups = fetched
+                        }
+                        if !self.groupsLoaded {
+                            self.groupsLoaded = true
+                        }
+                        if self.groupsError != nil {
+                            self.groupsError = nil
+                        }
                         for group in fetched {
                             if self.pendingSelections[group.tag] == group.selected {
                                 self.pendingSelections.removeValue(forKey: group.tag)
@@ -995,6 +1005,8 @@ public final class AppState {
             while !Task.isCancelled {
                 if let self, self.generation == gen {
                     self.connectionRows = [:]
+                    self.activeConnectionCount = 0
+                    self.closedConnectionCount = 0
                     self.connectionsLoaded = false
                     self.connectionsError = nil
                     self.connectionsUnsupported = false
@@ -1034,10 +1046,18 @@ public final class AppState {
                     for try await endpoints in client.subscribeTailscaleStatus() {
                         guard let self, self.generation == gen else { return }
                         attempt = 0
-                        self.tailscaleEndpoints = endpoints
-                        self.tailscaleLoaded = true
-                        self.tailscaleError = nil
-                        self.tailscaleUnsupported = false
+                        if self.tailscaleEndpoints != endpoints {
+                            self.tailscaleEndpoints = endpoints
+                        }
+                        if !self.tailscaleLoaded {
+                            self.tailscaleLoaded = true
+                        }
+                        if self.tailscaleError != nil {
+                            self.tailscaleError = nil
+                        }
+                        if self.tailscaleUnsupported {
+                            self.tailscaleUnsupported = false
+                        }
                     }
                 } catch {
                     if Task.isCancelled { return }
@@ -1097,6 +1117,7 @@ public final class AppState {
     }
 
     private func applyLogBatch(_ batch: DaemonLogBatch) {
+        guard batch.reset || !batch.messages.isEmpty else { return }
         var next = batch.reset ? [] : logEntries
         next.reserveCapacity(min(next.count + batch.messages.count, Self.maxLogEntries))
         for item in batch.messages {
@@ -1118,9 +1139,15 @@ public final class AppState {
                     for try await list in client.subscribeOutbounds() {
                         guard let self, self.generation == gen else { return }
                         attempt = 0
-                        self.outbounds = list
-                        self.outboundsLoaded = true
-                        self.outboundsError = nil
+                        if self.outbounds != list {
+                            self.outbounds = list
+                        }
+                        if !self.outboundsLoaded {
+                            self.outboundsLoaded = true
+                        }
+                        if self.outboundsError != nil {
+                            self.outboundsError = nil
+                        }
                     }
                 } catch {
                     if Task.isCancelled { return }
@@ -1137,19 +1164,29 @@ public final class AppState {
     }
 
     private func applyConnectionEvents(_ batch: ConnectionEventsMessage) {
+        guard batch.reset || !batch.events.isEmpty else { return }
+
         var rows = batch.reset ? [:] : connectionRows
+        var activeCount = batch.reset ? 0 : activeConnectionCount
+        var closedCount = batch.reset ? 0 : closedConnectionCount
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+
         for event in batch.events {
             switch event.type {
             case .new:
                 guard let conn = event.connection else { continue }
+                if let existing = rows[event.id] {
+                    if existing.isActive { activeCount -= 1 } else { closedCount -= 1 }
+                }
+                let closedAt: Int64? = conn.closedAt > 0 ? conn.closedAt : nil
+                if closedAt == nil { activeCount += 1 } else { closedCount += 1 }
                 rows[event.id] = ConnectionRow(
                     connection: conn,
                     uplinkRate: 0,
                     downlinkRate: 0,
                     uplinkTotal: conn.uplinkTotal,
                     downlinkTotal: conn.downlinkTotal,
-                    closedAt: conn.closedAt > 0 ? conn.closedAt : nil
+                    closedAt: closedAt
                 )
             case .update:
                 guard var row = rows[event.id] else { continue }
@@ -1160,6 +1197,14 @@ public final class AppState {
                 rows[event.id] = row
             case .closed:
                 let closedAt = event.closedAt > 0 ? event.closedAt : nowMs
+                if let existing = rows[event.id] {
+                    if existing.isActive {
+                        activeCount -= 1
+                        closedCount += 1
+                    }
+                } else {
+                    closedCount += 1
+                }
                 if let conn = event.connection {
                     rows[event.id] = ConnectionRow(
                         connection: conn,
@@ -1177,21 +1222,29 @@ public final class AppState {
                 }
             }
         }
-        Self.pruneClosedRows(&rows)
+
+        if closedCount > Self.closedConnectionsMax {
+            let removed = Self.pruneClosedRows(&rows)
+            closedCount -= removed
+        }
         connectionRows = rows
+        activeConnectionCount = max(0, activeCount)
+        closedConnectionCount = max(0, closedCount)
     }
 
-    private static func pruneClosedRows(_ rows: inout [String: ConnectionRow]) {
+    @discardableResult
+    private static func pruneClosedRows(_ rows: inout [String: ConnectionRow]) -> Int {
         let closedEntries = rows.compactMap { (id, row) -> (String, Int64)? in
             guard let closedAt = row.closedAt else { return nil }
             return (id, closedAt)
         }
-        guard closedEntries.count > closedConnectionsMax else { return }
+        guard closedEntries.count > closedConnectionsMax else { return 0 }
         let sorted = closedEntries.sorted { $0.1 < $1.1 }
         let toRemove = sorted.count - closedConnectionsMax
         for idx in 0..<toRemove {
             rows.removeValue(forKey: sorted[idx].0)
         }
+        return toRemove
     }
 
     private static func appendHistory(_ history: [Int64], _ value: Int64) -> [Int64] {

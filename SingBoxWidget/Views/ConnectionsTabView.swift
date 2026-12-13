@@ -6,7 +6,6 @@ struct ConnectionsTabView: View {
     @Namespace private var filterNamespace
     @State private var searchText: String = ""
     @State private var selectedConnectionId: String?
-    @State private var sortHovered: Bool = false
     @Environment(\.colorScheme) private var colorScheme
 
     private var filter: ConnectionStateFilter { appState.connectionStateFilter }
@@ -15,21 +14,20 @@ struct ConnectionsTabView: View {
     private static let displayLimit = 300
 
     private var stateCounts: (active: Int, closed: Int, all: Int) {
-        var active = 0
-        var closed = 0
-        for row in appState.connectionRows.values {
-            if row.isActive {
-                active += 1
-            } else {
-                closed += 1
-            }
-        }
+        let active = appState.activeConnectionCount
+        let closed = appState.closedConnectionCount
         return (active, closed, active + closed)
     }
 
     private var filteredRows: [ConnectionRow] {
+        let compiledQuery = CompiledConnectionQuery(searchText)
+        let hasQuery = !compiledQuery.isEmpty
         var rows: [ConnectionRow] = []
-        rows.reserveCapacity(appState.connectionRows.count)
+        rows.reserveCapacity(
+            filter == .active
+                ? appState.activeConnectionCount
+                : (filter == .closed ? appState.closedConnectionCount : appState.connectionRows.count)
+        )
 
         for row in appState.connectionRows.values {
             switch filter {
@@ -40,7 +38,7 @@ struct ConnectionsTabView: View {
             default:
                 break
             }
-            if !SingBoxFormatters.matchesConnectionSearch(row, query: searchText) {
+            if hasQuery && !compiledQuery.matches(row) {
                 continue
             }
             rows.append(row)
@@ -173,49 +171,10 @@ struct ConnectionsTabView: View {
                         .fill(isDark ? Color.black.opacity(0.24) : Color.black.opacity(0.05))
                 )
 
-                Menu {
-                    ForEach(ConnectionSortMode.allCases) { mode in
-                        Button {
-                            appState.setConnectionSortMode(mode)
-                        } label: {
-                            HStack {
-                                Text(mode.title)
-                                if sortMode == mode {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                        Text(sortMode.title)
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5.5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(
-                                isDark
-                                    ? Color.white.opacity(sortHovered ? 0.13 : 0.07)
-                                    : Color.white.opacity(sortHovered ? 0.90 : 0.70)
-                            )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(
-                                isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.07),
-                                lineWidth: 0.5
-                            )
-                    )
-                    .contentShape(Rectangle())
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .onHover { sortHovered = $0 }
+                ConnectionSortMenuButton(
+                    sortMode: sortMode,
+                    onSelect: { appState.setConnectionSortMode($0) }
+                )
             }
         }
     }
@@ -345,7 +304,6 @@ private struct ConnectionRowCard: View {
     var body: some View {
         let isDark = colorScheme == .dark
         let conn = row.connection
-        let chain = conn.displayChain
         let isUDP = conn.network.lowercased() == "udp"
         let protoTint: Color = isUDP ? .purple : Color(red: 0.22, green: 0.60, blue: 1.0)
 
@@ -411,7 +369,7 @@ private struct ConnectionRowCard: View {
                             Image(systemName: "arrow.turn.down.right")
                                 .font(.system(size: 8.5, weight: .semibold))
                                 .foregroundStyle(.tertiary)
-                            Text(chain.first ?? conn.outbound)
+                            Text(conn.primaryOutbound)
                                 .font(.system(size: 10, weight: .semibold, design: .rounded))
                                 .foregroundStyle(Color.accentColor.opacity(0.9))
                                 .lineLimit(1)
@@ -465,6 +423,61 @@ private struct ConnectionRowCard: View {
                 )
         )
         .onHover { rowHovered = $0 }
+    }
+}
+
+private struct ConnectionSortMenuButton: View {
+    let sortMode: ConnectionSortMode
+    let onSelect: (ConnectionSortMode) -> Void
+
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        Menu {
+            ForEach(ConnectionSortMode.allCases) { mode in
+                Button {
+                    onSelect(mode)
+                } label: {
+                    HStack {
+                        Text(mode.title)
+                        if sortMode == mode {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                Text(sortMode.title)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5.5)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(
+                        isDark
+                            ? Color.white.opacity(isHovered ? 0.13 : 0.07)
+                            : Color.white.opacity(isHovered ? 0.90 : 0.70)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(
+                        isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.07),
+                        lineWidth: 0.5
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .onHover { isHovered = $0 }
     }
 }
 

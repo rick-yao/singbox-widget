@@ -167,64 +167,257 @@ public struct GRPCWebFrameCodec {
 
 public struct GRPCWebStreamParser: Sendable {
     private var buffer = Data()
+    private var readOffset: Int = 0
     private var isBase64Text: Bool
-    private var base64Remainder = ""
+    private var base64Quad: (UInt8, UInt8, UInt8, UInt8) = (0, 0, 0, 0)
+    private var base64QuadCount: Int = 0
+
+    // 256-entry ASCII Base64 decode table: 0..63 = value, 64 = '=', 65 = whitespace, 255 = invalid
+    private static let base64Table: [UInt8] = {
+        var table = [UInt8](repeating: 255, count: 256)
+        for c in UInt8(ascii: "A")...UInt8(ascii: "Z") { table[Int(c)] = c - UInt8(ascii: "A") }
+        for c in UInt8(ascii: "a")...UInt8(ascii: "z") { table[Int(c)] = c - UInt8(ascii: "a") + 26 }
+        for c in UInt8(ascii: "0")...UInt8(ascii: "9") { table[Int(c)] = c - UInt8(ascii: "0") + 52 }
+        table[Int(UInt8(ascii: "+"))] = 62
+        table[Int(UInt8(ascii: "/"))] = 63
+        table[Int(UInt8(ascii: "="))] = 64
+        table[Int(UInt8(ascii: " "))] = 65
+        table[Int(UInt8(ascii: "\t"))] = 65
+        table[Int(UInt8(ascii: "\r"))] = 65
+        table[Int(UInt8(ascii: "\n"))] = 65
+        return table
+    }()
 
     public init(isBase64Text: Bool = false) {
         self.isBase64Text = isBase64Text
     }
 
     public mutating func append(_ chunk: Data) throws -> [GRPCWebFrame] {
+        guard !chunk.isEmpty else { return [] }
+
         if isBase64Text {
-            guard let text = String(data: chunk, encoding: .ascii) else {
-                throw GRPCWebError.decodeFailed("非法的 grpc-web-text 编码")
+            let decoded = try decodeBase64Chunk(chunk)
+            guard !decoded.isEmpty else { return [] }
+            if readOffset == buffer.count {
+                readOffset = 0
+                buffer.removeAll(keepingCapacity: true)
+                return try parseDirectlyFromChunk(decoded)
             }
-            let combined = base64Remainder + text.filter { !$0.isWhitespace }
-            let usableCount = (combined.count / 4) * 4
-            let prefixEnd = combined.index(combined.startIndex, offsetBy: usableCount)
-            let decodable = String(combined[..<prefixEnd])
-            base64Remainder = String(combined[prefixEnd...])
-            if !decodable.isEmpty {
-                guard let decoded = Data(base64Encoded: decodable) else {
-                    throw GRPCWebError.decodeFailed("Base64 解码失败")
-                }
-                buffer.append(decoded)
-            }
-        } else {
-            buffer.append(chunk)
+            buffer.append(decoded)
+            return try drainBufferedFrames()
         }
 
-        var frames: [GRPCWebFrame] = []
-        while buffer.count >= 5 {
-            let start = buffer.startIndex
-            let flag = buffer[start]
-            let length = (UInt32(buffer[start + 1]) << 24)
-                | (UInt32(buffer[start + 2]) << 16)
-                | (UInt32(buffer[start + 3]) << 8)
-                | UInt32(buffer[start + 4])
-            let total = 5 + Int(length)
-            guard buffer.count >= total else {
-                break
-            }
-            let bodyStart = buffer.index(start, offsetBy: 5)
-            let bodyEnd = buffer.index(start, offsetBy: total)
-            let body = Data(buffer[bodyStart..<bodyEnd])
-            buffer.removeSubrange(start..<bodyEnd)
+        // Fast zero-copy path when no buffered remainder exists: parse directly from `chunk`!
+        if readOffset == buffer.count {
+            readOffset = 0
+            buffer.removeAll(keepingCapacity: true)
+            return try parseDirectlyFromChunk(chunk)
+        }
 
-            if (flag & 0x80) != 0 {
-                frames.append(.trailers(GRPCWebFrameCodec.parseTrailers(body)))
-            } else {
-                if (flag & 0x01) != 0 {
-                    throw GRPCWebError.compressedFrameUnsupported
+        buffer.append(chunk)
+        return try drainBufferedFrames()
+    }
+
+    private mutating func decodeBase64Chunk(_ chunk: Data) throws -> Data {
+        let maxOut = ((chunk.count + base64QuadCount) / 4) * 3
+        guard maxOut > 0 else {
+            // Still consume/validate 1-3 bytes into base64Quad
+            _ = try decodeBase64IntoBuffer(chunk: chunk, outPtr: nil)
+            return Data()
+        }
+
+        var result = Data(count: maxOut)
+        let written = try result.withUnsafeMutableBytes { outRaw -> Int in
+            let outPtr = outRaw.baseAddress!.assumingMemoryBound(to: UInt8.self)
+            return try decodeBase64IntoBuffer(chunk: chunk, outPtr: outPtr)
+        }
+        if written < maxOut {
+            result.count = written
+        }
+        return result
+    }
+
+    private mutating func decodeBase64IntoBuffer(
+        chunk: Data,
+        outPtr: UnsafeMutablePointer<UInt8>?
+    ) throws -> Int {
+        var q0 = base64Quad.0
+        var q1 = base64Quad.1
+        var q2 = base64Quad.2
+        var q3 = base64Quad.3
+        var qCount = base64QuadCount
+        var outIdx = 0
+
+        try Self.base64Table.withUnsafeBufferPointer { tableBuf in
+            let table = tableBuf.baseAddress!
+            try chunk.withUnsafeBytes { raw in
+                guard let ptr = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+                let len = raw.count
+                var i = 0
+
+                // Unrolled 4-byte hot loop: decodes 4 clean Base64 chars -> 3 binary bytes in one branch!
+                if let outPtr {
+                    while qCount == 0 && i + 4 <= len {
+                        let b0 = ptr[i]
+                        let b1 = ptr[i + 1]
+                        let b2 = ptr[i + 2]
+                        let b3 = ptr[i + 3]
+                        if ((b0 | b1 | b2 | b3) & 0x80) != 0 {
+                            throw GRPCWebError.decodeFailed("非法的 grpc-web-text 编码")
+                        }
+                        let v0 = table[Int(b0)]
+                        let v1 = table[Int(b1)]
+                        let v2 = table[Int(b2)]
+                        let v3 = table[Int(b3)]
+                        if ((v0 | v1 | v2 | v3) & 0xC0) == 0 {
+                            outPtr[outIdx] = (v0 << 2) | (v1 >> 4)
+                            outPtr[outIdx + 1] = ((v1 & 0x0F) << 4) | (v2 >> 2)
+                            outPtr[outIdx + 2] = ((v2 & 0x03) << 6) | v3
+                            outIdx += 3
+                            i += 4
+                        } else {
+                            break
+                        }
+                    }
                 }
-                frames.append(.data(body))
+
+                // General tail / whitespace / padding handler
+                while i < len {
+                    let b = ptr[i]
+                    i += 1
+                    if b >= 0x80 {
+                        throw GRPCWebError.decodeFailed("非法的 grpc-web-text 编码")
+                    }
+                    let val = table[Int(b)]
+                    if val == 65 {
+                        continue // whitespace
+                    }
+                    if val == 255 {
+                        throw GRPCWebError.decodeFailed("Base64 解码失败")
+                    }
+                    switch qCount {
+                    case 0: q0 = val; qCount = 1
+                    case 1: q1 = val; qCount = 2
+                    case 2: q2 = val; qCount = 3
+                    default:
+                        q3 = val
+                        qCount = 0
+                        if q0 == 64 || q1 == 64 {
+                            throw GRPCWebError.decodeFailed("Base64 解码失败")
+                        }
+                        if let outPtr {
+                            outPtr[outIdx] = (q0 << 2) | (q1 >> 4)
+                            outIdx += 1
+                            if q2 != 64 {
+                                outPtr[outIdx] = ((q1 & 0x0F) << 4) | (q2 >> 2)
+                                outIdx += 1
+                                if q3 != 64 {
+                                    outPtr[outIdx] = ((q2 & 0x03) << 6) | q3
+                                    outIdx += 1
+                                }
+                            } else if q3 != 64 {
+                                throw GRPCWebError.decodeFailed("Base64 解码失败")
+                            }
+                        } else if q2 == 64 && q3 != 64 {
+                            throw GRPCWebError.decodeFailed("Base64 解码失败")
+                        }
+                    }
+                }
             }
+        }
+
+        base64Quad = (q0, q1, q2, q3)
+        base64QuadCount = qCount
+        return outIdx
+    }
+
+    private mutating func parseDirectlyFromChunk(_ chunk: Data) throws -> [GRPCWebFrame] {
+        var frames: [GRPCWebFrame] = []
+        var cursor = 0
+        let count = chunk.count
+
+        try chunk.withUnsafeBytes { raw in
+            let ptr = raw.baseAddress!.assumingMemoryBound(to: UInt8.self)
+            while count - cursor >= 5 {
+                let flag = ptr[cursor]
+                let length = (UInt32(ptr[cursor + 1]) << 24)
+                    | (UInt32(ptr[cursor + 2]) << 16)
+                    | (UInt32(ptr[cursor + 3]) << 8)
+                    | UInt32(ptr[cursor + 4])
+                let total = 5 + Int(length)
+                guard count - cursor >= total else {
+                    break
+                }
+                let bodyStart = chunk.startIndex + cursor + 5
+                let bodyEnd = bodyStart + Int(length)
+                // COW zero-copy slice of `chunk` when body is non-empty!
+                let body = length > 0 ? chunk[bodyStart..<bodyEnd] : Data()
+                cursor += total
+
+                if (flag & 0x80) != 0 {
+                    frames.append(.trailers(GRPCWebFrameCodec.parseTrailers(body)))
+                } else {
+                    if (flag & 0x01) != 0 {
+                        throw GRPCWebError.compressedFrameUnsupported
+                    }
+                    frames.append(.data(body))
+                }
+            }
+        }
+
+        if cursor < count {
+            buffer.append(chunk[(chunk.startIndex + cursor)..<chunk.endIndex])
+            readOffset = 0
+        }
+        return frames
+    }
+
+    private mutating func drainBufferedFrames() throws -> [GRPCWebFrame] {
+        var frames: [GRPCWebFrame] = []
+        let totalCount = buffer.count
+        var cursor = readOffset
+
+        try buffer.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+            while totalCount - cursor >= 5 {
+                let flag = base[cursor]
+                let length = (UInt32(base[cursor + 1]) << 24)
+                    | (UInt32(base[cursor + 2]) << 16)
+                    | (UInt32(base[cursor + 3]) << 8)
+                    | UInt32(base[cursor + 4])
+                let total = 5 + Int(length)
+                guard totalCount - cursor >= total else {
+                    break
+                }
+                let body = length > 0
+                    ? Data(bytes: base.advanced(by: cursor + 5), count: Int(length))
+                    : Data()
+                cursor += total
+
+                if (flag & 0x80) != 0 {
+                    frames.append(.trailers(GRPCWebFrameCodec.parseTrailers(body)))
+                } else {
+                    if (flag & 0x01) != 0 {
+                        throw GRPCWebError.compressedFrameUnsupported
+                    }
+                    frames.append(.data(body))
+                }
+            }
+        }
+
+        readOffset = cursor
+        if readOffset >= totalCount {
+            readOffset = 0
+            buffer.removeAll(keepingCapacity: true)
+        } else if readOffset >= 65_536 && readOffset * 2 >= totalCount {
+            buffer.removeSubrange(buffer.startIndex..<(buffer.startIndex + readOffset))
+            readOffset = 0
         }
         return frames
     }
 
     public var hasTrailingBytes: Bool {
-        !buffer.isEmpty || !base64Remainder.isEmpty
+        readOffset < buffer.count || base64QuadCount > 0
     }
 }
 
@@ -232,12 +425,16 @@ public final class GRPCWebClient: @unchecked Sendable {
     public let server: ServerConfig
     public let language: String
 
+    private let baseURL: URL?
+    private let authHeader: String?
     private let session: URLSession
     private let delegate: SessionDelegate
 
     public init(server: ServerConfig, language: String = "zh-CN") {
         self.server = server
         self.language = language
+        self.baseURL = server.connectURL
+        self.authHeader = server.secret.isEmpty ? nil : "Bearer \(server.secret)"
         self.delegate = SessionDelegate(allowInsecureTLS: server.allowInsecureTLS)
         let config = URLSessionConfiguration.ephemeral
         config.waitsForConnectivity = false
@@ -278,11 +475,97 @@ public final class GRPCWebClient: @unchecked Sendable {
         requestPayload: Data,
         timeout: TimeInterval? = nil
     ) -> AsyncThrowingStream<Data, Error> {
-        guard let baseURL = server.connectURL else {
+        guard let baseURL else {
             return AsyncThrowingStream { continuation in
                 continuation.finish(throwing: GRPCWebError.invalidURL(server.url))
             }
         }
+        let request = makeRequest(
+            baseURL: baseURL,
+            service: service,
+            method: method,
+            requestPayload: requestPayload,
+            timeout: timeout
+        )
+        let task = session.dataTask(with: request)
+        let delegate = self.delegate
+
+        return AsyncThrowingStream { continuation in
+            delegate.register(
+                task: task,
+                onPayload: { payload in
+                    continuation.yield(payload)
+                },
+                onFinish: { error in
+                    if let error {
+                        continuation.finish(throwing: error)
+                    } else {
+                        continuation.finish()
+                    }
+                }
+            )
+            continuation.onTermination = { _ in
+                delegate.unregister(taskIdentifier: task.taskIdentifier)
+                task.cancel()
+            }
+            task.resume()
+        }
+    }
+
+    /// Direct typed streaming API: decodes Protobuf frames directly on URLSession's background
+    /// delegate queue with zero extra Task or AsyncThrowingStream hop.
+    public func serverStream<T: Sendable>(
+        service: String,
+        method: String,
+        requestPayload: Data,
+        timeout: TimeInterval? = nil,
+        decode: @escaping @Sendable (Data) throws -> T
+    ) -> AsyncThrowingStream<T, Error> {
+        guard let baseURL else {
+            return AsyncThrowingStream { continuation in
+                continuation.finish(throwing: GRPCWebError.invalidURL(server.url))
+            }
+        }
+        let request = makeRequest(
+            baseURL: baseURL,
+            service: service,
+            method: method,
+            requestPayload: requestPayload,
+            timeout: timeout
+        )
+        let task = session.dataTask(with: request)
+        let delegate = self.delegate
+
+        return AsyncThrowingStream { continuation in
+            delegate.register(
+                task: task,
+                onPayload: { payload in
+                    let decoded = try decode(payload)
+                    continuation.yield(decoded)
+                },
+                onFinish: { error in
+                    if let error {
+                        continuation.finish(throwing: error)
+                    } else {
+                        continuation.finish()
+                    }
+                }
+            )
+            continuation.onTermination = { _ in
+                delegate.unregister(taskIdentifier: task.taskIdentifier)
+                task.cancel()
+            }
+            task.resume()
+        }
+    }
+
+    private func makeRequest(
+        baseURL: URL,
+        service: String,
+        method: String,
+        requestPayload: Data,
+        timeout: TimeInterval?
+    ) -> URLRequest {
         let endpointURL = baseURL
             .appendingPathComponent(service, isDirectory: false)
             .appendingPathComponent(method, isDirectory: false)
@@ -294,32 +577,22 @@ public final class GRPCWebClient: @unchecked Sendable {
         request.setValue("1", forHTTPHeaderField: "X-Grpc-Web")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.setValue(language, forHTTPHeaderField: "Accept-Language")
-        if !server.secret.isEmpty {
-            request.setValue("Bearer \(server.secret)", forHTTPHeaderField: "Authorization")
+        if let authHeader {
+            request.setValue(authHeader, forHTTPHeaderField: "Authorization")
         }
         if let timeout {
             request.timeoutInterval = timeout
         }
         request.httpBody = GRPCWebFrameCodec.encodeFrame(requestPayload)
-
-        let task = session.dataTask(with: request)
-        let delegate = self.delegate
-
-        return AsyncThrowingStream { continuation in
-            delegate.register(task: task, continuation: continuation)
-            continuation.onTermination = { _ in
-                delegate.unregister(taskIdentifier: task.taskIdentifier)
-                task.cancel()
-            }
-            task.resume()
-        }
+        return request
     }
 }
 
 private final class SessionDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private struct ActiveStream: @unchecked Sendable {
         let task: URLSessionDataTask
-        let continuation: AsyncThrowingStream<Data, Error>.Continuation
+        let onPayload: @Sendable (Data) throws -> Void
+        let onFinish: @Sendable (Error?) -> Void
         var parser: GRPCWebStreamParser
         var httpStatusCode: Int?
         var errorBodyBuffer: Data
@@ -333,11 +606,16 @@ private final class SessionDelegate: NSObject, URLSessionDataDelegate, @unchecke
         self.allowInsecureTLS = allowInsecureTLS
     }
 
-    func register(task: URLSessionDataTask, continuation: AsyncThrowingStream<Data, Error>.Continuation) {
+    func register(
+        task: URLSessionDataTask,
+        onPayload: @escaping @Sendable (Data) throws -> Void,
+        onFinish: @escaping @Sendable (Error?) -> Void
+    ) {
         state.withLock { streams in
             streams[task.taskIdentifier] = ActiveStream(
                 task: task,
-                continuation: continuation,
+                onPayload: onPayload,
+                onFinish: onFinish,
                 parser: GRPCWebStreamParser(),
                 httpStatusCode: nil,
                 errorBodyBuffer: Data(),
@@ -360,7 +638,7 @@ private final class SessionDelegate: NSObject, URLSessionDataDelegate, @unchecke
         }
         for stream in removed {
             stream.task.cancel()
-            stream.continuation.finish()
+            stream.onFinish(nil)
         }
     }
 
@@ -417,20 +695,20 @@ private final class SessionDelegate: NSObject, URLSessionDataDelegate, @unchecke
         }
 
         let resolvedImmediateError = immediateError
-        let removedContinuation: AsyncThrowingStream<Data, Error>.Continuation? = state.withLock { streams in
+        let finishHandler: (@Sendable (Error?) -> Void)? = state.withLock { streams in
             guard var entry = streams[dataTask.taskIdentifier] else { return nil }
             entry.httpStatusCode = http.statusCode
             entry.parser = GRPCWebStreamParser(isBase64Text: isBase64)
             if resolvedImmediateError != nil {
                 streams.removeValue(forKey: dataTask.taskIdentifier)
-                return entry.continuation
+                return entry.onFinish
             }
             streams[dataTask.taskIdentifier] = entry
             return nil
         }
 
-        if let resolvedImmediateError, let continuation = removedContinuation {
-            continuation.finish(throwing: resolvedImmediateError)
+        if let resolvedImmediateError, let finishHandler {
+            finishHandler(resolvedImmediateError)
             completionHandler(.cancel)
             return
         }
@@ -441,8 +719,8 @@ private final class SessionDelegate: NSObject, URLSessionDataDelegate, @unchecke
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         enum Action {
             case none
-            case yield([Data])
-            case fail(AsyncThrowingStream<Data, Error>.Continuation, Error)
+            case yield(@Sendable (Data) throws -> Void, @Sendable (Error?) -> Void, [Data])
+            case fail(@Sendable (Error?) -> Void, Error)
         }
 
         let action: Action = state.withLock { streams in
@@ -458,6 +736,7 @@ private final class SessionDelegate: NSObject, URLSessionDataDelegate, @unchecke
             do {
                 let frames = try entry.parser.append(data)
                 var payloads: [Data] = []
+                payloads.reserveCapacity(frames.count)
                 for frame in frames {
                     switch frame {
                     case .data(let payload):
@@ -468,31 +747,35 @@ private final class SessionDelegate: NSObject, URLSessionDataDelegate, @unchecke
                         } catch {
                             entry.finishedWithTrailerError = true
                             streams.removeValue(forKey: dataTask.taskIdentifier)
-                            return .fail(entry.continuation, error)
+                            return .fail(entry.onFinish, error)
                         }
                     }
                 }
                 streams[dataTask.taskIdentifier] = entry
-                return payloads.isEmpty ? .none : .yield(payloads)
+                return payloads.isEmpty ? .none : .yield(entry.onPayload, entry.onFinish, payloads)
             } catch {
                 streams.removeValue(forKey: dataTask.taskIdentifier)
-                return .fail(entry.continuation, error)
+                return .fail(entry.onFinish, error)
             }
         }
 
         switch action {
         case .none:
             break
-        case .yield(let payloads):
-            let continuation = state.withLock { $0[dataTask.taskIdentifier]?.continuation }
-            if let continuation {
-                for payload in payloads {
-                    continuation.yield(payload)
+        case .yield(let onPayload, let onFinish, let payloads):
+            for payload in payloads {
+                do {
+                    try onPayload(payload)
+                } catch {
+                    unregister(taskIdentifier: dataTask.taskIdentifier)
+                    dataTask.cancel()
+                    onFinish(error)
+                    return
                 }
             }
-        case .fail(let continuation, let error):
+        case .fail(let onFinish, let error):
             dataTask.cancel()
-            continuation.finish(throwing: error)
+            onFinish(error)
         }
     }
 
@@ -504,21 +787,21 @@ private final class SessionDelegate: NSObject, URLSessionDataDelegate, @unchecke
         if let error {
             let nsError = error as NSError
             if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
-                entry.continuation.finish()
+                entry.onFinish(nil)
                 return
             }
-            entry.continuation.finish(throwing: GRPCWebError.network(friendlyNetworkError(nsError)))
+            entry.onFinish(GRPCWebError.network(friendlyNetworkError(nsError)))
             return
         }
 
         if let status = entry.httpStatusCode, status != 200 {
             let detail = String(data: entry.errorBodyBuffer, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            entry.continuation.finish(throwing: GRPCWebError.httpStatus(status, String(detail.prefix(160))))
+            entry.onFinish(GRPCWebError.httpStatus(status, String(detail.prefix(160))))
             return
         }
 
-        entry.continuation.finish()
+        entry.onFinish(nil)
     }
 
     private func friendlyNetworkError(_ error: NSError) -> String {

@@ -15,20 +15,20 @@ public enum ServerStoreError: Error, LocalizedError {
 }
 
 public final class ServerStore: Sendable {
+    public static let defaultFileURL: URL = {
+        let appSupport = FileManager.default.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return appSupport
+            .appendingPathComponent("SingBoxWidget", isDirectory: true)
+            .appendingPathComponent("servers.json", isDirectory: false)
+    }()
+
     public let fileURL: URL
 
     public init(fileURL: URL? = nil) {
-        if let fileURL {
-            self.fileURL = fileURL
-        } else {
-            let appSupport = FileManager.default.urls(
-                for: .applicationSupportDirectory,
-                in: .userDomainMask
-            ).first ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-            self.fileURL = appSupport
-                .appendingPathComponent("SingBoxWidget", isDirectory: true)
-                .appendingPathComponent("servers.json", isDirectory: false)
-        }
+        self.fileURL = fileURL ?? Self.defaultFileURL
     }
 
     public func load() -> ServersFileState {

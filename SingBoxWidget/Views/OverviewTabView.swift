@@ -4,8 +4,6 @@ struct OverviewTabView: View {
     let appState: AppState
 
     @Namespace private var modeNamespace
-    @State private var urlTestHovered = false
-    @State private var closeAllHovered = false
     @Environment(\.colorScheme) private var colorScheme
 
     private let uploadTint = Color(red: 0.22, green: 0.60, blue: 1.0)
@@ -244,74 +242,26 @@ struct OverviewTabView: View {
     // MARK: - Tactile Quick Action Pills
 
     private var quickActionsRow: some View {
-        let isDark = colorScheme == .dark
-
-        return HStack(spacing: 10) {
-            Button {
+        HStack(spacing: 10) {
+            OverviewQuickActionButton(
+                title: "全部测速",
+                symbol: "bolt.badge.clock.fill",
+                tint: .accentColor,
+                isDestructive: false,
+                isLoading: appState.testingAllGroups
+            ) {
                 appState.urlTestAllGroups()
-            } label: {
-                HStack(spacing: 6) {
-                    if appState.testingAllGroups {
-                        ProgressView()
-                            .controlSize(.mini)
-                    } else {
-                        Image(systemName: "bolt.badge.clock.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                    }
-                    Text("全部测速")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8.5)
-                .background(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(
-                            isDark
-                                ? Color.white.opacity(urlTestHovered ? 0.13 : 0.075)
-                                : Color.white.opacity(urlTestHovered ? 0.88 : 0.70)
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(
-                            Color.accentColor.opacity(urlTestHovered ? 0.40 : 0.18),
-                            lineWidth: 0.65
-                        )
-                )
-                .contentShape(Rectangle())
             }
-            .buttonStyle(TactilePillButtonStyle())
-            .onHover { urlTestHovered = $0 }
-            .disabled(appState.testingAllGroups)
 
-            Button {
+            OverviewQuickActionButton(
+                title: "清空连接",
+                symbol: "xmark.circle.fill",
+                tint: .red,
+                isDestructive: true,
+                isLoading: false
+            ) {
                 appState.closeAllConnections()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("清空连接")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                }
-                .foregroundStyle(.red)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8.5)
-                .background(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(Color.red.opacity(closeAllHovered ? 0.18 : 0.11))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(
-                            Color.red.opacity(closeAllHovered ? 0.42 : 0.20),
-                            lineWidth: 0.65
-                        )
-                )
-                .contentShape(Rectangle())
             }
-            .buttonStyle(TactilePillButtonStyle())
-            .onHover { closeAllHovered = $0 }
         }
     }
 
@@ -331,5 +281,59 @@ struct OverviewTabView: View {
         case "direct": return "paperplane.fill"
         default: return "circle.grid.cross"
         }
+    }
+}
+
+private struct OverviewQuickActionButton: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+    let isDestructive: Bool
+    let isLoading: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if isLoading {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+            }
+            .foregroundStyle(isDestructive ? tint : .primary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8.5)
+            .background(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(
+                        isDestructive
+                            ? tint.opacity(isHovered ? 0.18 : 0.11)
+                            : (isDark
+                                ? Color.white.opacity(isHovered ? 0.13 : 0.075)
+                                : Color.white.opacity(isHovered ? 0.88 : 0.70))
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(
+                        tint.opacity(isHovered ? 0.42 : 0.20),
+                        lineWidth: 0.65
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePillButtonStyle())
+        .onHover { isHovered = $0 }
+        .disabled(isLoading)
     }
 }

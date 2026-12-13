@@ -39,6 +39,7 @@
 		C3F7035732B2BD41408F6C6E /* Network.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AB376DD9A7789117B9F30B2C /* Network.framework */; };
 		C57F1068538B81DF9EAC58CA /* SettingsWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF113A87A1ACFB2F556210EC /* SettingsWindowView.swift */; };
 		DA8FBF3E444AFCDEC371B969 /* FormattersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3417FAC920953684DB150F8E /* FormattersTests.swift */; };
+		A1B2C3D4E5F60718293A4B07 /* PerformanceBenchmarksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B08 /* PerformanceBenchmarksTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -85,6 +86,7 @@
 		C2AF76F50B25C28A3ED1B6A7 /* ServerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerStore.swift; sourceTree = "<group>"; };
 		C775EEC5130505FBB00723B6 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		CD7843939B841FC85381F541 /* ServerStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerStoreTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B08 /* PerformanceBenchmarksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceBenchmarksTests.swift; sourceTree = "<group>"; };
 		F1A5F967DF836154D527FEF1 /* LaunchAtLoginManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLoginManager.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -134,6 +136,7 @@
 				02D22136735EF39072819DAA /* GRPCWebClientTests.swift */,
 				B1E41CB2DD511A6C88C81FF6 /* ProtobufCodecTests.swift */,
 				CD7843939B841FC85381F541 /* ServerStoreTests.swift */,
+				A1B2C3D4E5F60718293A4B08 /* PerformanceBenchmarksTests.swift */,
 			);
 			path = SingBoxWidgetTests;
 			sourceTree = "<group>";
@@ -322,6 +325,7 @@
 				38A8663F632ADB277E8DBD14 /* GRPCWebClientTests.swift in Sources */,
 				21E2B8B14571498C280A5C5D /* ProtobufCodecTests.swift in Sources */,
 				86014743B7BB0A501F2B3A0A /* ServerStoreTests.swift in Sources */,
+				A1B2C3D4E5F60718293A4B07 /* PerformanceBenchmarksTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

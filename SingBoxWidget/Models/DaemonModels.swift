@@ -232,6 +232,10 @@ public struct DaemonConnection: Identifiable, Equatable, Sendable {
         domain.isEmpty ? destination : domain
     }
 
+    public var primaryOutbound: String {
+        chainList.last ?? outbound
+    }
+
     public var displayChain: [String] {
         Array(chainList.reversed())
     }

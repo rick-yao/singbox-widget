@@ -158,15 +158,13 @@ public final class DaemonClient: Sendable {
         return try StartedServiceCodec.decodeDeprecatedWarnings(data)
     }
 
-    // MARK: - Server Streaming RPCs
+    // MARK: - Server Streaming RPCs (Direct Zero-Hop Typed Streams)
 
     public func subscribeServiceStatus() -> AsyncThrowingStream<ServiceStatusMessage, Error> {
-        mapStream(
-            transport.serverStream(
-                service: Self.serviceName,
-                method: "SubscribeServiceStatus",
-                requestPayload: StartedServiceCodec.encodeEmpty()
-            ),
+        transport.serverStream(
+            service: Self.serviceName,
+            method: "SubscribeServiceStatus",
+            requestPayload: StartedServiceCodec.encodeEmpty(),
             decode: StartedServiceCodec.decodeServiceStatus
         )
     }
@@ -174,36 +172,30 @@ public final class DaemonClient: Sendable {
     public func subscribeStatus(
         intervalNanoseconds: Int64 = subscriptionIntervalNanoseconds
     ) -> AsyncThrowingStream<DaemonStatus, Error> {
-        mapStream(
-            transport.serverStream(
-                service: Self.serviceName,
-                method: "SubscribeStatus",
-                requestPayload: StartedServiceCodec.encodeSubscribeStatusRequest(
-                    intervalNanoseconds: intervalNanoseconds
-                )
+        transport.serverStream(
+            service: Self.serviceName,
+            method: "SubscribeStatus",
+            requestPayload: StartedServiceCodec.encodeSubscribeStatusRequest(
+                intervalNanoseconds: intervalNanoseconds
             ),
             decode: StartedServiceCodec.decodeStatus
         )
     }
 
     public func subscribeGroups() -> AsyncThrowingStream<[OutboundGroup], Error> {
-        mapStream(
-            transport.serverStream(
-                service: Self.serviceName,
-                method: "SubscribeGroups",
-                requestPayload: StartedServiceCodec.encodeEmpty()
-            ),
+        transport.serverStream(
+            service: Self.serviceName,
+            method: "SubscribeGroups",
+            requestPayload: StartedServiceCodec.encodeEmpty(),
             decode: StartedServiceCodec.decodeGroups
         )
     }
 
     public func subscribeClashMode() -> AsyncThrowingStream<String, Error> {
-        mapStream(
-            transport.serverStream(
-                service: Self.serviceName,
-                method: "SubscribeClashMode",
-                requestPayload: StartedServiceCodec.encodeEmpty()
-            ),
+        transport.serverStream(
+            service: Self.serviceName,
+            method: "SubscribeClashMode",
+            requestPayload: StartedServiceCodec.encodeEmpty(),
             decode: StartedServiceCodec.decodeClashMode
         )
     }
@@ -211,25 +203,21 @@ public final class DaemonClient: Sendable {
     public func subscribeConnections(
         intervalNanoseconds: Int64 = subscriptionIntervalNanoseconds
     ) -> AsyncThrowingStream<ConnectionEventsMessage, Error> {
-        mapStream(
-            transport.serverStream(
-                service: Self.serviceName,
-                method: "SubscribeConnections",
-                requestPayload: StartedServiceCodec.encodeSubscribeConnectionsRequest(
-                    intervalNanoseconds: intervalNanoseconds
-                )
+        transport.serverStream(
+            service: Self.serviceName,
+            method: "SubscribeConnections",
+            requestPayload: StartedServiceCodec.encodeSubscribeConnectionsRequest(
+                intervalNanoseconds: intervalNanoseconds
             ),
             decode: StartedServiceCodec.decodeConnectionEvents
         )
     }
 
     public func subscribeTailscaleStatus() -> AsyncThrowingStream<[TailscaleEndpointStatus], Error> {
-        mapStream(
-            transport.serverStream(
-                service: Self.serviceName,
-                method: "SubscribeTailscaleStatus",
-                requestPayload: StartedServiceCodec.encodeEmpty()
-            ),
+        transport.serverStream(
+            service: Self.serviceName,
+            method: "SubscribeTailscaleStatus",
+            requestPayload: StartedServiceCodec.encodeEmpty(),
             decode: StartedServiceCodec.decodeTailscaleStatusUpdate
         )
     }
@@ -238,37 +226,31 @@ public final class DaemonClient: Sendable {
         endpointTag: String,
         peerIP: String
     ) -> AsyncThrowingStream<TailscalePingResponse, Error> {
-        mapStream(
-            transport.serverStream(
-                service: Self.serviceName,
-                method: "StartTailscalePing",
-                requestPayload: StartedServiceCodec.encodeTailscalePingRequest(
-                    endpointTag: endpointTag,
-                    peerIP: peerIP
-                )
+        transport.serverStream(
+            service: Self.serviceName,
+            method: "StartTailscalePing",
+            requestPayload: StartedServiceCodec.encodeTailscalePingRequest(
+                endpointTag: endpointTag,
+                peerIP: peerIP
             ),
             decode: StartedServiceCodec.decodeTailscalePingResponse
         )
     }
 
     public func subscribeLog() -> AsyncThrowingStream<DaemonLogBatch, Error> {
-        mapStream(
-            transport.serverStream(
-                service: Self.serviceName,
-                method: "SubscribeLog",
-                requestPayload: StartedServiceCodec.encodeEmpty()
-            ),
+        transport.serverStream(
+            service: Self.serviceName,
+            method: "SubscribeLog",
+            requestPayload: StartedServiceCodec.encodeEmpty(),
             decode: StartedServiceCodec.decodeLogBatch
         )
     }
 
     public func subscribeOutbounds() -> AsyncThrowingStream<[OutboundGroupItem], Error> {
-        mapStream(
-            transport.serverStream(
-                service: Self.serviceName,
-                method: "SubscribeOutbounds",
-                requestPayload: StartedServiceCodec.encodeEmpty()
-            ),
+        transport.serverStream(
+            service: Self.serviceName,
+            method: "SubscribeOutbounds",
+            requestPayload: StartedServiceCodec.encodeEmpty(),
             decode: StartedServiceCodec.decodeOutboundList
         )
     }
@@ -276,12 +258,10 @@ public final class DaemonClient: Sendable {
     public func startNetworkQualityTest(
         _ request: NetworkQualityTestRequest
     ) -> AsyncThrowingStream<NetworkQualityTestProgress, Error> {
-        mapStream(
-            transport.serverStream(
-                service: Self.serviceName,
-                method: "StartNetworkQualityTest",
-                requestPayload: StartedServiceCodec.encodeNetworkQualityTestRequest(request)
-            ),
+        transport.serverStream(
+            service: Self.serviceName,
+            method: "StartNetworkQualityTest",
+            requestPayload: StartedServiceCodec.encodeNetworkQualityTestRequest(request),
             decode: StartedServiceCodec.decodeNetworkQualityTestProgress
         )
     }
@@ -289,12 +269,10 @@ public final class DaemonClient: Sendable {
     public func startSTUNTest(
         _ request: STUNTestRequest
     ) -> AsyncThrowingStream<STUNTestProgress, Error> {
-        mapStream(
-            transport.serverStream(
-                service: Self.serviceName,
-                method: "StartSTUNTest",
-                requestPayload: StartedServiceCodec.encodeSTUNTestRequest(request)
-            ),
+        transport.serverStream(
+            service: Self.serviceName,
+            method: "StartSTUNTest",
+            requestPayload: StartedServiceCodec.encodeSTUNTestRequest(request),
             decode: StartedServiceCodec.decodeSTUNTestProgress
         )
     }
@@ -332,28 +310,6 @@ public final class DaemonClient: Sendable {
             }
             group.cancelAll()
             return result
-        }
-    }
-
-    private func mapStream<T: Sendable>(
-        _ rawStream: AsyncThrowingStream<Data, Error>,
-        decode: @escaping @Sendable (Data) throws -> T
-    ) -> AsyncThrowingStream<T, Error> {
-        AsyncThrowingStream { continuation in
-            let task = Task {
-                do {
-                    for try await data in rawStream {
-                        let decoded = try decode(data)
-                        continuation.yield(decoded)
-                    }
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-            continuation.onTermination = { _ in
-                task.cancel()
-            }
         }
     }
 }

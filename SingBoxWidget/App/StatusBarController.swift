@@ -39,6 +39,14 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private static let compactItemSize = NSSize(width: 24, height: 22)
     private static let panelSize = NSSize(width: 424, height: 564)
 
+    private struct MenuBarSnapshot: Equatable {
+        let indicator: MenuBarStatusIndicator
+        let hideSpeed: Bool
+        let uplink: String
+        let downlink: String
+        let toolTip: String
+    }
+
     private let appState: AppState
     private let statusItem: NSStatusItem
     private let panel: MenuBarPanel
@@ -46,6 +54,21 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
     private var isPanelShown: Bool = false
+    private var lastMenuBarSnapshot: MenuBarSnapshot?
+
+    private static let baseBoxSymbol: NSImage? = {
+        let config = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .medium)
+        return NSImage(systemSymbolName: "shippingbox.fill", accessibilityDescription: "SingBox")?
+            .withSymbolConfiguration(config)
+    }()
+
+    private static let speedFont = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .medium)
+    private static let speedParagraph: NSParagraphStyle = {
+        let p = NSMutableParagraphStyle()
+        p.alignment = .right
+        p.lineBreakMode = .byClipping
+        return p
+    }()
 
     init(appState: AppState) {
         self.appState = appState
@@ -109,20 +132,42 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         guard let button = statusItem.button else { return }
         let indicator = appState.menuBarIndicator
         let hideSpeed = appState.hideMenuBarSpeed
-        let uplink = appState.menuBarUplinkText
-        let downlink = appState.menuBarDownlinkText
+        let uplink = hideSpeed ? "" : appState.menuBarUplinkText
+        let downlink = hideSpeed ? "" : appState.menuBarDownlinkText
+        let toolTip: String
+        if let server = appState.activeServer {
+            toolTip = "\(server.displayName) · \(indicator.title)"
+        } else {
+            toolTip = "SingBox Widget · 点击配置远程实例"
+        }
 
-        button.image = Self.renderMenuBarImage(
+        let snapshot = MenuBarSnapshot(
             indicator: indicator,
+            hideSpeed: hideSpeed,
             uplink: uplink,
             downlink: downlink,
-            hideSpeed: hideSpeed
+            toolTip: toolTip
         )
+        // Skip CoreGraphics bitmap redraw and XPC push to MenuBarAgent when nothing changed.
+        if snapshot == lastMenuBarSnapshot {
+            return
+        }
+        let toolTipChanged = (lastMenuBarSnapshot?.toolTip != toolTip)
+        let imageChanged = lastMenuBarSnapshot.map {
+            $0.indicator != indicator || $0.hideSpeed != hideSpeed || $0.uplink != uplink || $0.downlink != downlink
+        } ?? true
+        lastMenuBarSnapshot = snapshot
 
-        if let server = appState.activeServer {
-            button.toolTip = "\(server.displayName) · \(indicator.title)"
-        } else {
-            button.toolTip = "SingBox Widget · 点击配置远程实例"
+        if imageChanged {
+            button.image = Self.renderMenuBarImage(
+                indicator: indicator,
+                uplink: uplink,
+                downlink: downlink,
+                hideSpeed: hideSpeed
+            )
+        }
+        if toolTipChanged {
+            button.toolTip = toolTip
         }
     }
 
@@ -493,12 +538,8 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         let size = hideSpeed ? compactItemSize : itemSize
         let image = NSImage(size: size, flipped: false) { _ in
             // 1. Draw monochrome box symbol using dynamic labelColor (adapts to Light/Dark menu bar)
-            let symbolConfig = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .medium)
             var iconRightEdge: CGFloat = hideSpeed ? 18.0 : 17.0
-            if let baseSymbol = NSImage(
-                systemSymbolName: "shippingbox.fill",
-                accessibilityDescription: "SingBox"
-            )?.withSymbolConfiguration(symbolConfig) {
+            if let baseSymbol = Self.baseBoxSymbol {
                 let tinted = NSImage(size: baseSymbol.size, flipped: false) { symRect in
                     baseSymbol.draw(in: symRect)
                     let tint = indicator == .noServer
@@ -542,14 +583,11 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             // 3. Draw stacked 2-line monospaced upload / download speed (y=0 is bottom)
             let isDimmed = (uplink == "--" && downlink == "--")
             let textColor = isDimmed ? NSColor.secondaryLabelColor : NSColor.labelColor
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = .right
-            paragraph.lineBreakMode = .byClipping
 
             let attrs: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .medium),
+                .font: Self.speedFont,
                 .foregroundColor: textColor,
-                .paragraphStyle: paragraph,
+                .paragraphStyle: Self.speedParagraph,
             ]
 
             let upString = NSString(string: "↑\(uplink)")
@@ -566,7 +604,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
 }
 
 @available(macOS 27.0, *)
-extension StatusBarController: @preconcurrency NSStatusItemExpandedInterfaceDelegate {
+extension StatusBarController: NSStatusItemExpandedInterfaceDelegate {
     nonisolated func statusItem(
         _ statusItem: NSStatusItem,
         didBegin expandedInterfaceSession: NSStatusItemExpandedInterfaceSession

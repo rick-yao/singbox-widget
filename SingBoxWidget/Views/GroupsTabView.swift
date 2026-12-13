@@ -4,8 +4,6 @@ struct GroupsTabView: View {
     let appState: AppState
 
     @State private var searchText: String = ""
-    @State private var testAllHovered: Bool = false
-    @Environment(\.colorScheme) private var colorScheme
 
     private var isFiltering: Bool {
         !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -41,49 +39,15 @@ struct GroupsTabView: View {
     // MARK: - Spotlight Toolbar
 
     private var toolbar: some View {
-        let isDark = colorScheme == .dark
-
-        return HStack(spacing: 8) {
+        HStack(spacing: 8) {
             GlassSearchField(placeholder: "搜索策略组或节点…", text: $searchText)
 
-            Button {
+            GroupsTestAllButton(
+                isTesting: appState.testingAllGroups,
+                isDisabled: appState.testingAllGroups || appState.groups.isEmpty
+            ) {
                 appState.urlTestAllGroups()
-            } label: {
-                HStack(spacing: 5) {
-                    if appState.testingAllGroups {
-                        ProgressView()
-                            .controlSize(.mini)
-                    } else {
-                        Image(systemName: "bolt.badge.clock.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                    }
-                    Text("测速")
-                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6.5)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(
-                            isDark
-                                ? Color.white.opacity(testAllHovered ? 0.14 : 0.08)
-                                : Color.white.opacity(testAllHovered ? 0.90 : 0.72)
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(
-                            Color.accentColor.opacity(testAllHovered ? 0.42 : 0.20),
-                            lineWidth: 0.6
-                        )
-                )
-                .contentShape(Rectangle())
             }
-            .buttonStyle(TactilePillButtonStyle())
-            .onHover { testAllHovered = $0 }
-            .disabled(appState.testingAllGroups || appState.groups.isEmpty)
-            .help("对所有策略组进行延迟测速")
         }
     }
 
@@ -169,15 +133,61 @@ struct GroupsTabView: View {
     }
 }
 
+private struct GroupsTestAllButton: View {
+    let isTesting: Bool
+    let isDisabled: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if isTesting {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else {
+                    Image(systemName: "bolt.badge.clock.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+                Text("测速")
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6.5)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(
+                        isDark
+                            ? Color.white.opacity(isHovered ? 0.14 : 0.08)
+                            : Color.white.opacity(isHovered ? 0.90 : 0.72)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(
+                        Color.accentColor.opacity(isHovered ? 0.42 : 0.20),
+                        lineWidth: 0.6
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePillButtonStyle())
+        .onHover { isHovered = $0 }
+        .disabled(isDisabled)
+        .help("对所有策略组进行延迟测速")
+    }
+}
+
 // MARK: - Group Bento Card
 
 private struct GroupCardView: View {
     let group: OutboundGroup
     let isFiltering: Bool
     let appState: AppState
-
-    @State private var headerHovered = false
-    @Environment(\.colorScheme) private var colorScheme
 
     private var expanded: Bool {
         if isFiltering { return true }
@@ -229,69 +239,20 @@ private struct GroupCardView: View {
         let visual = groupVisual
 
         return HStack(spacing: 8) {
-            Button {
+            GroupCardHeaderButton(
+                tag: group.tag,
+                typeTitle: SingBoxFormatters.proxyDisplayType(group.type),
+                itemCount: group.items.count,
+                selectedTag: selectedTag,
+                selectedDelay: selectedItem?.urlTestDelay ?? 0,
+                symbol: visual.symbol,
+                tint: visual.tint,
+                expanded: expanded
+            ) {
                 withAnimation(.snappy(duration: 0.24, extraBounce: 0.03)) {
                     appState.toggleGroupExpand(group: group)
                 }
-            } label: {
-                HStack(spacing: 9) {
-                    IconSquircleBadge(
-                        systemImage: visual.symbol,
-                        tint: visual.tint,
-                        size: 30,
-                        iconSize: 13
-                    )
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 5) {
-                            Text(group.tag)
-                                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-
-                            PillBadge(text: "\(group.items.count)", tint: .secondary)
-                        }
-
-                        HStack(spacing: 4) {
-                            Text(SingBoxFormatters.proxyDisplayType(group.type))
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-
-                            if !selectedTag.isEmpty {
-                                Text("·")
-                                    .font(.system(size: 10.5, weight: .bold))
-                                    .foregroundStyle(.quaternary)
-
-                                Text(selectedTag)
-                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(headerHovered ? Color.accentColor : Color.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-
-                                if let delay = selectedItem?.urlTestDelay, delay > 0 {
-                                    let tone = DelayTone.from(delayMs: delay)
-                                    Text("\(delay)ms")
-                                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                        .monospacedDigit()
-                                        .foregroundStyle(tone.color)
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(minLength: 4)
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(headerHovered ? .primary : .tertiary)
-                        .rotationEffect(.degrees(expanded ? 90 : 0))
-                        .frame(width: 16, height: 16)
-                }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .onHover { headerHovered = $0 }
 
             HoverIconButton(
                 systemImage: "speedometer",
@@ -307,41 +268,65 @@ private struct GroupCardView: View {
         }
     }
 
-    // MARK: - Collapsed Latency Spectrum
+    // MARK: - Single-Pass Metal Canvas Collapsed Latency Spectrum
 
     private var collapsedSpectrumBar: some View {
-        LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 9, maximum: 11), spacing: 3.5)],
-            alignment: .leading,
-            spacing: 3.5
-        ) {
-            ForEach(group.items) { item in
-                let hasDelay = item.urlTestDelay > 0
-                let tone = DelayTone.from(delayMs: item.urlTestDelay)
-                let isSelected = item.tag == selectedTag
+        let items = group.items
+        let activeTag = selectedTag
+        let perRow = 28
+        let rowCount = max(1, (items.count + perRow - 1) / perRow)
+        let canvasHeight = CGFloat(rowCount) * 8.5 - 2.5
 
-                Capsule(style: .continuous)
-                    .fill(hasDelay ? tone.color.opacity(isSelected ? 1.0 : 0.78) : Color.secondary.opacity(0.25))
-                    .frame(width: isSelected ? 10 : 7, height: 4.5)
-                    .overlay {
-                        if isSelected {
-                            Capsule(style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.85), lineWidth: 0.8)
-                        }
-                    }
-                    .shadow(
-                        color: isSelected && hasDelay ? tone.color.opacity(0.55) : .clear,
-                        radius: 2.5
-                    )
-                    .frame(width: 10, height: 6)
-                    .help(
-                        hasDelay
-                            ? "\(item.tag) · \(item.urlTestDelay)ms"
-                            : item.tag
-                    )
+        return Canvas { context, size in
+            let cellW: CGFloat = 12.5
+            let cellH: CGFloat = 8.5
+            let maxCols = max(1, Int((size.width + 2.5) / cellW))
+
+            for (idx, item) in items.enumerated() {
+                let row = idx / maxCols
+                let col = idx % maxCols
+                let x = CGFloat(col) * cellW
+                let y = CGFloat(row) * cellH + 0.75
+                guard y + 4.5 <= size.height + 1 else { break }
+
+                let hasDelay = item.urlTestDelay > 0
+                let isSelected = item.tag == activeTag
+                let w: CGFloat = isSelected ? 10.0 : 7.5
+                let rect = CGRect(x: x, y: y, width: w, height: 4.5)
+                let path = Path(roundedRect: rect, cornerRadius: 2.25)
+
+                let fillColor: Color
+                if hasDelay {
+                    let toneColor = DelayTone.from(delayMs: item.urlTestDelay).color
+                    fillColor = toneColor.opacity(isSelected ? 1.0 : 0.78)
+                } else {
+                    fillColor = Color.secondary.opacity(0.25)
+                }
+
+                context.fill(path, with: .color(fillColor))
+                if isSelected {
+                    context.stroke(path, with: .color(Color.white.opacity(0.85)), lineWidth: 0.8)
+                }
             }
         }
+        .frame(height: canvasHeight)
         .padding(.leading, 2)
+        .help(spectrumSummary(items: items))
+    }
+
+    private func spectrumSummary(items: [OutboundGroupItem]) -> String {
+        var testedCount = 0
+        var minDelay = Int32.max
+        for item in items where item.urlTestDelay > 0 {
+            testedCount += 1
+            if item.urlTestDelay < minDelay {
+                minDelay = item.urlTestDelay
+            }
+        }
+        if testedCount > 0 {
+            return "共 \(items.count) 个节点 · \(testedCount) 个可用 · 最快 \(minDelay)ms"
+        }
+        return "共 \(items.count) 个节点 · 点击展开或测速"
     }
 
     // MARK: - Expanded 2-Column Bento Node Grid
@@ -373,6 +358,84 @@ private struct GroupCardView: View {
             }
         }
         .padding(.top, 2)
+    }
+}
+
+// MARK: - Isolated Header Button (Prevents Hover Invalidation of Expanded Node Grid)
+
+private struct GroupCardHeaderButton: View {
+    let tag: String
+    let typeTitle: String
+    let itemCount: Int
+    let selectedTag: String
+    let selectedDelay: Int32
+    let symbol: String
+    let tint: Color
+    let expanded: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                IconSquircleBadge(
+                    systemImage: symbol,
+                    tint: tint,
+                    size: 30,
+                    iconSize: 13
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(tag)
+                            .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        PillBadge(text: "\(itemCount)", tint: .secondary)
+                    }
+
+                    HStack(spacing: 4) {
+                        Text(typeTitle)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+
+                        if !selectedTag.isEmpty {
+                            Text("·")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(.quaternary)
+
+                            Text(selectedTag)
+                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(isHovered ? Color.accentColor : Color.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+
+                            if selectedDelay > 0 {
+                                let tone = DelayTone.from(delayMs: selectedDelay)
+                                Text("\(selectedDelay)ms")
+                                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(tone.color)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(isHovered ? .primary : .tertiary)
+                    .rotationEffect(.degrees(expanded ? 90 : 0))
+                    .frame(width: 16, height: 16)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
     }
 }
 

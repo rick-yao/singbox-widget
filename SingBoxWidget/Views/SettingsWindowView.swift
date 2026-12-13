@@ -1177,7 +1177,7 @@ private struct GeneralSettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var configPath: String {
-        ServerStore().fileURL.path
+        ServerStore.defaultFileURL.path
     }
 
     private var appVersion: String {
