@@ -569,10 +569,16 @@ private struct ServersSettingsView: View {
                             icon: "tag.fill",
                             field: .name
                         ) {
-                            TextField("例如：家里软路由 / 东京 VPS", text: $editName)
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 12.5))
-                                .focused($focusedField, equals: .name)
+                            TextField(
+                                "",
+                                text: $editName,
+                                prompt: Text(verbatim: "例如：家里软路由 / 东京 VPS")
+                                    .foregroundStyle(Color(nsColor: .placeholderTextColor))
+                            )
+                            .labelsHidden()
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 12.5))
+                            .focused($focusedField, equals: .name)
                         }
 
                         modernInputField(
@@ -582,10 +588,16 @@ private struct ServersSettingsView: View {
                             icon: "network",
                             field: .url
                         ) {
-                            TextField("例如：192.168.1.2:9090 或 https://box.example.com", text: $editURL)
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 12.5, design: .monospaced))
-                                .focused($focusedField, equals: .url)
+                            TextField(
+                                "",
+                                text: $editURL,
+                                prompt: Text(verbatim: "例如：192.168.1.2:9090 或 https://box.example.com")
+                                    .foregroundStyle(Color(nsColor: .placeholderTextColor))
+                            )
+                            .labelsHidden()
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .focused($focusedField, equals: .url)
                         }
 
                         modernInputField(
@@ -597,11 +609,22 @@ private struct ServersSettingsView: View {
                             HStack(spacing: 6) {
                                 Group {
                                     if showSecret {
-                                        TextField("Authorization Bearer Secret", text: $editSecret)
+                                        TextField(
+                                            "",
+                                            text: $editSecret,
+                                            prompt: Text(verbatim: "Authorization Bearer Secret")
+                                                .foregroundStyle(Color(nsColor: .placeholderTextColor))
+                                        )
                                     } else {
-                                        SecureField("Authorization Bearer Secret", text: $editSecret)
+                                        SecureField(
+                                            "",
+                                            text: $editSecret,
+                                            prompt: Text(verbatim: "Authorization Bearer Secret")
+                                                .foregroundStyle(Color(nsColor: .placeholderTextColor))
+                                        )
                                     }
                                 }
+                                .labelsHidden()
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 12.5, design: .monospaced))
                                 .focused($focusedField, equals: .secret)
