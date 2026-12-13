@@ -56,6 +56,78 @@ public enum SingBoxFormatters {
         formatUnits(Double(value), base: 1024.0, unitNames: units, space: true)
     }
 
+    public static func formatBitrate(_ bps: Int64) -> String {
+        let value = Double(max(0, bps))
+        if value >= 1_000_000_000 {
+            return String(format: "%.1f Gbps", value / 1_000_000_000.0)
+        }
+        if value >= 1_000_000 {
+            return String(format: "%.1f Mbps", value / 1_000_000.0)
+        }
+        if value >= 1_000 {
+            return String(format: "%.1f kbps", value / 1_000.0)
+        }
+        return "\(Int(value.rounded())) bps"
+    }
+
+    public static func accuracyDescription(_ value: Int32) -> String {
+        switch value {
+        case 2: return "高"
+        case 1: return "中"
+        default: return "低"
+        }
+    }
+
+    public static func accuracyTone(_ value: Int32) -> DelayTone {
+        switch value {
+        case 2: return .good
+        case 1: return .medium
+        default: return .bad
+        }
+    }
+
+    public static func natMappingDescription(_ value: Int32) -> String {
+        switch value {
+        case 2: return "端点无关 (Full Cone)"
+        case 3: return "地址相关 (Address Dependent)"
+        case 4: return "地址与端口相关 (Symmetric)"
+        default: return "未知"
+        }
+    }
+
+    public static func natMappingTone(_ value: Int32) -> DelayTone {
+        switch value {
+        case 2: return .good
+        case 3: return .medium
+        case 4: return .bad
+        default: return .neutral
+        }
+    }
+
+    public static func natFilteringDescription(_ value: Int32) -> String {
+        switch value {
+        case 1: return "端点无关 (Endpoint Independent)"
+        case 2: return "地址相关 (Address Dependent)"
+        case 3: return "地址与端口相关 (Restricted)"
+        default: return "未知"
+        }
+    }
+
+    public static func natFilteringTone(_ value: Int32) -> DelayTone {
+        switch value {
+        case 1: return .good
+        case 2: return .medium
+        case 3: return .bad
+        default: return .neutral
+        }
+    }
+
+    public static func logExportFileName(date: Date = Date()) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd-HH.mm.ss"
+        return "logs-\(formatter.string(from: date)).txt"
+    }
+
     public static func formatDurationMs(_ durationMs: Int64) -> String {
         let clamped = max(0, durationMs)
         if clamped < 1000 {

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct PopoverRootView: View {
@@ -8,6 +9,8 @@ struct PopoverRootView: View {
     @Namespace private var tabNamespace
     @State private var serverSelectorHovered = false
     @State private var quitHovered = false
+    @State private var showingDeprecatedWarnings = false
+    @State private var warningsBannerHovered = false
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -39,7 +42,14 @@ struct PopoverRootView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
-                if appState.activeServer != nil {
+                if !showingDeprecatedWarnings && !appState.visibleDeprecatedWarnings.isEmpty {
+                    deprecatedWarningsBanner(appState.visibleDeprecatedWarnings)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 8)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
+                if appState.activeServer != nil && !showingDeprecatedWarnings {
                     tabSelector
                         .padding(.horizontal, 14)
                         .padding(.bottom, 6)
@@ -51,7 +61,7 @@ struct PopoverRootView: View {
                 footerBar
             }
         }
-        .frame(width: 380, height: 536)
+        .frame(width: 424, height: 564)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -228,7 +238,7 @@ struct PopoverRootView: View {
     private var tabSelector: some View {
         let isDark = colorScheme == .dark
 
-        return HStack(spacing: 3) {
+        return HStack(spacing: 2) {
             ForEach(PopoverTab.allCases) { tab in
                 let isSelected = appState.selectedTab == tab
                 Button {
@@ -236,17 +246,17 @@ struct PopoverRootView: View {
                         appState.selectedTab = tab
                     }
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 3) {
                         Image(systemName: tab.systemImage)
-                            .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
+                            .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
                         Text(tab.title)
-                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium, design: .rounded))
+                            .font(.system(size: 11, weight: isSelected ? .semibold : .medium, design: .rounded))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                            .minimumScaleFactor(0.82)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, 3)
                     .background {
                         if isSelected {
                             RoundedRectangle(cornerRadius: 8.5, style: .continuous)
@@ -289,6 +299,72 @@ struct PopoverRootView: View {
                     lineWidth: 0.5
                 )
         )
+    }
+
+    // MARK: - Deprecated Warnings Banner
+
+    private func deprecatedWarningsBanner(_ warnings: [DaemonDeprecatedWarning]) -> some View {
+        let hasImpending = warnings.contains(where: \.impending)
+        let tint: Color = hasImpending ? Color(red: 0.96, green: 0.30, blue: 0.32) : Color(red: 0.98, green: 0.65, blue: 0.16)
+
+        return HStack(spacing: 8) {
+            Button {
+                withAnimation(.snappy(duration: 0.22)) {
+                    showingDeprecatedWarnings = true
+                }
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(tint)
+
+                    Text("发现 \(warnings.count) 条废弃配置警告")
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+
+                    if hasImpending {
+                        PillBadge(text: "即将移除", tint: .red)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Text("查看")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(tint)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(tint)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    appState.dismissDeprecatedWarningsForSession()
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("本次暂不提示")
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 7.5)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(tint.opacity(warningsBannerHovered ? 0.22 : 0.14))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(tint.opacity(warningsBannerHovered ? 0.45 : 0.30), lineWidth: 0.65)
+        )
+        .onHover { warningsBannerHovered = $0 }
     }
 
     // MARK: - Toast Alert
@@ -346,6 +422,27 @@ struct PopoverRootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !appState.isServiceStarted {
             serviceNotStartedView
+        } else if showingDeprecatedWarnings {
+            DeprecatedWarningsDetailView(
+                warnings: appState.deprecatedWarnings,
+                onBack: {
+                    withAnimation(.snappy(duration: 0.22)) {
+                        showingDeprecatedWarnings = false
+                    }
+                },
+                onDismissSession: {
+                    withAnimation(.snappy(duration: 0.22)) {
+                        appState.dismissDeprecatedWarningsForSession()
+                        showingDeprecatedWarnings = false
+                    }
+                },
+                onDisableForever: {
+                    withAnimation(.snappy(duration: 0.22)) {
+                        appState.setDisableDeprecatedWarnings(true)
+                        showingDeprecatedWarnings = false
+                    }
+                }
+            )
         } else {
             switch appState.selectedTab {
             case .overview:
@@ -354,6 +451,10 @@ struct PopoverRootView: View {
                 GroupsTabView(appState: appState)
             case .connections:
                 ConnectionsTabView(appState: appState)
+            case .logs:
+                LogsTabView(appState: appState)
+            case .tools:
+                ToolsTabView(appState: appState)
             case .tailscale:
                 TailscaleTabView(appState: appState)
             }
@@ -519,5 +620,161 @@ struct PopoverRootView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
+    }
+}
+
+// MARK: - Deprecated Warnings Detail Sheet
+
+private struct DeprecatedWarningsDetailView: View {
+    let warnings: [DaemonDeprecatedWarning]
+    let onBack: () -> Void
+    let onDismissSession: () -> Void
+    let onDisableForever: () -> Void
+
+    @State private var backHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Button(action: onBack) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 10.5, weight: .bold))
+                        Text("返回")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(
+                                isDark
+                                    ? Color.white.opacity(backHovered ? 0.14 : 0.07)
+                                    : Color.black.opacity(backHovered ? 0.08 : 0.04)
+                            )
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(TactilePillButtonStyle())
+                .onHover { backHovered = $0 }
+
+                Spacer()
+
+                Text("废弃配置警告")
+                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+
+                PillBadge(text: "\(warnings.count)", tint: .orange)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 2)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 9) {
+                    ForEach(warnings) { warning in
+                        let tint: Color = warning.impending
+                            ? Color(red: 0.96, green: 0.30, blue: 0.32)
+                            : Color(red: 0.98, green: 0.65, blue: 0.16)
+
+                        CardContainer(padding: 12, cornerRadius: 13, tint: tint) {
+                            VStack(alignment: .leading, spacing: 7) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(tint)
+
+                                    if warning.impending {
+                                        PillBadge(text: "即将移除", tint: .red)
+                                    }
+
+                                    if !warning.deprecatedVersion.isEmpty || !warning.scheduledVersion.isEmpty {
+                                        let verText = [warning.deprecatedVersion, warning.scheduledVersion]
+                                            .filter { !$0.isEmpty }
+                                            .joined(separator: " → ")
+                                        PillBadge(text: verText, tint: .secondary)
+                                    }
+
+                                    Spacer()
+                                }
+
+                                Text(warning.message)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+
+                                if !warning.description.isEmpty && warning.description != warning.message {
+                                    Text(warning.description)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+
+                                if let url = warning.validMigrationURL {
+                                    Button {
+                                        NSWorkspace.shared.open(url)
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "book.pages.fill")
+                                                .font(.system(size: 10.5))
+                                            Text("查看官方迁移文档")
+                                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                            Image(systemName: "arrow.up.right")
+                                                .font(.system(size: 9.5, weight: .bold))
+                                        }
+                                        .foregroundStyle(Color.accentColor)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(
+                                            Capsule(style: .continuous)
+                                                .fill(Color.accentColor.opacity(isDark ? 0.18 : 0.12))
+                                        )
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(TactilePillButtonStyle())
+                                    .padding(.top, 2)
+                                }
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        Button(action: onDisableForever) {
+                            Text("不再提示此类警告")
+                                .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 7.5)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.05))
+                                )
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(TactilePillButtonStyle())
+
+                        Button(action: onDismissSession) {
+                            Text("本次忽略")
+                                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 7.5)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(Color.accentColor.gradient)
+                                )
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(TactilePillButtonStyle())
+                    }
+                    .padding(.top, 4)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 2)
+                .padding(.bottom, 12)
+            }
+        }
     }
 }

@@ -112,4 +112,56 @@ final class ServerStoreTests: XCTestCase {
         XCTAssertEqual(fallbackLaunch.connectionSortMode, .date)
         fallbackLaunch.shutdown()
     }
+
+    @MainActor
+    func testLogsWarningsAndToolsPreferencesPersistAcrossAppStateRestarts() throws {
+        let suiteName = "com.rick.singbox-widget.tests.logs.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = ServerStore(fileURL: tempDir.appendingPathComponent("servers.json"))
+
+        let first = AppState(store: store, defaults: defaults)
+        XCTAssertEqual(first.logLevelFilter, .default)
+        XCTAssertTrue(first.logWrapLines)
+        XCTAssertTrue(first.logAutoScroll)
+        XCTAssertFalse(first.disableDeprecatedWarnings)
+        XCTAssertEqual(first.selectedToolMode, .networkQuality)
+        XCTAssertEqual(first.networkQualityMaxRuntime, 20)
+
+        first.setLogLevelFilter(.debug)
+        first.setLogWrapLines(false)
+        first.setLogAutoScroll(false)
+        first.setDisableDeprecatedWarnings(true)
+        first.setSelectedToolMode(.stun)
+        first.setNetworkQualityConfigURL("https://example.com/nq")
+        first.setNetworkQualitySerial(true)
+        first.setNetworkQualityHTTP3(true)
+        first.setNetworkQualityMaxRuntime(60)
+        first.setSTUNServer("stun.l.google.com:19302")
+        first.shutdown()
+
+        let second = AppState(store: store, defaults: defaults)
+        XCTAssertEqual(second.logLevelFilter, .debug)
+        XCTAssertFalse(second.logWrapLines)
+        XCTAssertFalse(second.logAutoScroll)
+        XCTAssertTrue(second.disableDeprecatedWarnings)
+        XCTAssertEqual(second.selectedToolMode, .stun)
+        XCTAssertEqual(second.networkQualityConfigURL, "https://example.com/nq")
+        XCTAssertTrue(second.networkQualitySerial)
+        XCTAssertTrue(second.networkQualityHTTP3)
+        XCTAssertEqual(second.networkQualityMaxRuntime, 60)
+        XCTAssertEqual(second.stunServer, "stun.l.google.com:19302")
+        second.shutdown()
+
+        // Invalid raw values safely fall back to defaults
+        defaults.set("bad-level", forKey: "logLevelFilter")
+        defaults.set("bad-tool", forKey: "selectedToolMode")
+        defaults.set(999, forKey: "networkQualityMaxRuntime")
+        let fallback = AppState(store: store, defaults: defaults)
+        XCTAssertEqual(fallback.logLevelFilter, .default)
+        XCTAssertEqual(fallback.selectedToolMode, .networkQuality)
+        XCTAssertEqual(fallback.networkQualityMaxRuntime, 20)
+        fallback.shutdown()
+    }
 }

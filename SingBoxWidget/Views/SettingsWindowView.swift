@@ -1269,6 +1269,36 @@ private struct GeneralSettingsView: View {
                     }
                 }
 
+                // Deprecated Warnings Notification Card
+                CardContainer(padding: 15, cornerRadius: 15) {
+                    HStack(spacing: 12) {
+                        IconSquircleBadge(
+                            systemImage: "exclamationmark.triangle.fill",
+                            tint: Color(red: 0.98, green: 0.65, blue: 0.16),
+                            size: 34,
+                            iconSize: 15
+                        )
+
+                        VStack(alignment: .leading, spacing: 2.5) {
+                            Text("废弃配置警告提醒")
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            Text("开启后当远程 sing-box 使用即将废弃的配置项时，在弹窗顶部展示迁移提醒。")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer(minLength: 10)
+
+                        Toggle("", isOn: Binding(
+                            get: { !appState.disableDeprecatedWarnings },
+                            set: { appState.setDisableDeprecatedWarnings(!$0) }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    }
+                }
+
                 // Local Config Storage Card
                 CardContainer(padding: 15, cornerRadius: 15) {
                     VStack(alignment: .leading, spacing: 11) {

@@ -235,4 +235,131 @@ final class ProtobufCodecTests: XCTestCase {
         let version = try StartedServiceCodec.decodeVersion(raw)
         XCTAssertEqual(version, DaemonVersion(version: "2.0.0", apiVersion: 9))
     }
+
+    func testDecodeLogBatchDefaultLevelAndDeprecatedWarnings() throws {
+        var msg1 = ProtobufEncoder()
+        msg1.writeInt32(fieldNumber: 1, value: DaemonLogLevel.warn.rawValue)
+        msg1.writeString(fieldNumber: 2, value: "\u{1B}[33mWARN\u{1B}[0m dns timeout")
+
+        var msg2 = ProtobufEncoder()
+        msg2.writeInt32(fieldNumber: 1, value: DaemonLogLevel.error.rawValue)
+        msg2.writeString(fieldNumber: 2, value: "connection refused")
+
+        var batchEnc = ProtobufEncoder()
+        batchEnc.writeBytes(fieldNumber: 1, value: msg1.data)
+        batchEnc.writeBytes(fieldNumber: 1, value: msg2.data)
+        batchEnc.writeBool(fieldNumber: 2, value: true)
+
+        let batch = try StartedServiceCodec.decodeLogBatch(batchEnc.data)
+        XCTAssertTrue(batch.reset)
+        XCTAssertEqual(batch.messages.count, 2)
+        XCTAssertEqual(batch.messages[0].level, .warn)
+        XCTAssertEqual(batch.messages[0].message, "\u{1B}[33mWARN\u{1B}[0m dns timeout")
+        XCTAssertEqual(batch.messages[1].level, .error)
+
+        var defaultLevelEnc = ProtobufEncoder()
+        defaultLevelEnc.writeInt32(fieldNumber: 1, value: DaemonLogLevel.debug.rawValue)
+        XCTAssertEqual(try StartedServiceCodec.decodeDefaultLogLevel(defaultLevelEnc.data), .debug)
+
+        var warnEnc = ProtobufEncoder()
+        warnEnc.writeString(fieldNumber: 1, value: "legacy geoip is deprecated")
+        warnEnc.writeBool(fieldNumber: 2, value: true)
+        warnEnc.writeString(fieldNumber: 3, value: "https://sing-box.sagernet.org/migration/")
+        warnEnc.writeString(fieldNumber: 4, value: "Use rule-set instead")
+        warnEnc.writeString(fieldNumber: 5, value: "1.8.0")
+        warnEnc.writeString(fieldNumber: 6, value: "1.12.0")
+
+        var warningsEnc = ProtobufEncoder()
+        warningsEnc.writeBytes(fieldNumber: 1, value: warnEnc.data)
+
+        let warnings = try StartedServiceCodec.decodeDeprecatedWarnings(warningsEnc.data)
+        XCTAssertEqual(warnings.count, 1)
+        XCTAssertEqual(warnings[0].message, "legacy geoip is deprecated")
+        XCTAssertTrue(warnings[0].impending)
+        XCTAssertEqual(warnings[0].validMigrationURL?.absoluteString, "https://sing-box.sagernet.org/migration/")
+        XCTAssertEqual(warnings[0].deprecatedVersion, "1.8.0")
+        XCTAssertEqual(warnings[0].scheduledVersion, "1.12.0")
+    }
+
+    func testEncodeDecodeNetworkQualitySTUNAndOutbounds() throws {
+        let nqReq = NetworkQualityTestRequest(
+            configURL: "https://mensura.cdn-apple.com/api/v1/gm/config",
+            outboundTag: "HK-01",
+            serial: true,
+            maxRuntimeSeconds: 30,
+            http3: true
+        )
+        let nqData = StartedServiceCodec.encodeNetworkQualityTestRequest(nqReq)
+        var nqDec = ProtobufDecoder(data: nqData)
+        var parsedURL = ""
+        var parsedOutbound = ""
+        var parsedSerial = false
+        var parsedRuntime: Int32 = 0
+        var parsedHTTP3 = false
+        while let (field, wire) = try nqDec.nextField() {
+            switch (field, wire) {
+            case (1, .lengthDelimited): parsedURL = try nqDec.readString()
+            case (2, .lengthDelimited): parsedOutbound = try nqDec.readString()
+            case (3, .varint): parsedSerial = try nqDec.readBool()
+            case (4, .varint): parsedRuntime = try nqDec.readInt32()
+            case (5, .varint): parsedHTTP3 = try nqDec.readBool()
+            default: try nqDec.skipField(wireType: wire)
+            }
+        }
+        XCTAssertEqual(parsedURL, nqReq.configURL)
+        XCTAssertEqual(parsedOutbound, "HK-01")
+        XCTAssertTrue(parsedSerial)
+        XCTAssertEqual(parsedRuntime, 30)
+        XCTAssertTrue(parsedHTTP3)
+
+        var nqProgEnc = ProtobufEncoder()
+        nqProgEnc.writeInt32(fieldNumber: 1, value: 2)
+        nqProgEnc.writeInt64(fieldNumber: 2, value: 512_000_000)
+        nqProgEnc.writeInt64(fieldNumber: 3, value: 128_000_000)
+        nqProgEnc.writeInt32(fieldNumber: 4, value: 950)
+        nqProgEnc.writeInt32(fieldNumber: 5, value: 640)
+        nqProgEnc.writeInt32(fieldNumber: 6, value: 18)
+        nqProgEnc.writeInt64(fieldNumber: 7, value: 12_400)
+        nqProgEnc.writeBool(fieldNumber: 8, value: true)
+        nqProgEnc.writeInt32(fieldNumber: 10, value: 2)
+        nqProgEnc.writeInt32(fieldNumber: 11, value: 1)
+        let nqProg = try StartedServiceCodec.decodeNetworkQualityTestProgress(nqProgEnc.data)
+        XCTAssertEqual(nqProg.phase, 2)
+        XCTAssertEqual(nqProg.downloadCapacity, 512_000_000)
+        XCTAssertEqual(nqProg.uploadCapacity, 128_000_000)
+        XCTAssertEqual(nqProg.downloadRPM, 950)
+        XCTAssertEqual(nqProg.uploadRPM, 640)
+        XCTAssertEqual(nqProg.idleLatencyMs, 18)
+        XCTAssertEqual(nqProg.elapsedMs, 12_400)
+        XCTAssertTrue(nqProg.isFinal)
+        XCTAssertEqual(nqProg.downloadCapacityAccuracy, 2)
+        XCTAssertEqual(nqProg.uploadCapacityAccuracy, 1)
+
+        var stunProgEnc = ProtobufEncoder()
+        stunProgEnc.writeInt32(fieldNumber: 1, value: 3)
+        stunProgEnc.writeString(fieldNumber: 2, value: "203.0.113.8:54321")
+        stunProgEnc.writeInt32(fieldNumber: 3, value: 42)
+        stunProgEnc.writeInt32(fieldNumber: 4, value: 2)
+        stunProgEnc.writeInt32(fieldNumber: 5, value: 1)
+        stunProgEnc.writeBool(fieldNumber: 6, value: true)
+        stunProgEnc.writeBool(fieldNumber: 8, value: true)
+        let stunProg = try StartedServiceCodec.decodeSTUNTestProgress(stunProgEnc.data)
+        XCTAssertEqual(stunProg.externalAddr, "203.0.113.8:54321")
+        XCTAssertEqual(stunProg.latencyMs, 42)
+        XCTAssertEqual(stunProg.natMapping, 2)
+        XCTAssertEqual(stunProg.natFiltering, 1)
+        XCTAssertTrue(stunProg.isFinal)
+        XCTAssertTrue(stunProg.natTypeSupported)
+
+        var itemEnc = ProtobufEncoder()
+        itemEnc.writeString(fieldNumber: 1, value: "JP-01")
+        itemEnc.writeString(fieldNumber: 2, value: "vless")
+        itemEnc.writeInt32(fieldNumber: 4, value: 88)
+        var listEnc = ProtobufEncoder()
+        listEnc.writeBytes(fieldNumber: 1, value: itemEnc.data)
+        let outbounds = try StartedServiceCodec.decodeOutboundList(listEnc.data)
+        XCTAssertEqual(outbounds.count, 1)
+        XCTAssertEqual(outbounds[0].tag, "JP-01")
+        XCTAssertEqual(outbounds[0].urlTestDelay, 88)
+    }
 }

@@ -48,4 +48,45 @@ final class FormattersTests: XCTestCase {
         XCTAssertFalse(SingBoxFormatters.matchesConnectionSearch(row, query: "network:udp"))
         XCTAssertTrue(SingBoxFormatters.matchesConnectionSearch(row, query: "inbound.type:mix"))
     }
+
+    func testBitrateAccuracyAndNATFormatters() {
+        XCTAssertEqual(SingBoxFormatters.formatBitrate(500), "500 bps")
+        XCTAssertEqual(SingBoxFormatters.formatBitrate(12_500), "12.5 kbps")
+        XCTAssertEqual(SingBoxFormatters.formatBitrate(245_000_000), "245.0 Mbps")
+        XCTAssertEqual(SingBoxFormatters.formatBitrate(1_500_000_000), "1.5 Gbps")
+
+        XCTAssertEqual(SingBoxFormatters.accuracyDescription(2), "高")
+        XCTAssertEqual(SingBoxFormatters.accuracyTone(2), .good)
+        XCTAssertEqual(SingBoxFormatters.accuracyDescription(1), "中")
+        XCTAssertEqual(SingBoxFormatters.accuracyTone(1), .medium)
+        XCTAssertEqual(SingBoxFormatters.accuracyDescription(0), "低")
+        XCTAssertEqual(SingBoxFormatters.accuracyTone(0), .bad)
+
+        XCTAssertEqual(SingBoxFormatters.natMappingTone(2), .good)
+        XCTAssertEqual(SingBoxFormatters.natMappingTone(3), .medium)
+        XCTAssertEqual(SingBoxFormatters.natMappingTone(4), .bad)
+        XCTAssertEqual(SingBoxFormatters.natFilteringTone(1), .good)
+        XCTAssertEqual(SingBoxFormatters.natFilteringTone(2), .medium)
+        XCTAssertEqual(SingBoxFormatters.natFilteringTone(3), .bad)
+    }
+
+    func testANSIParserStripAndStyles() {
+        let raw = "\u{1B}[32mINFO\u{1B}[0m [12:00] \u{1B}[1;31mERROR\u{1B}[0m done"
+        XCTAssertEqual(ANSIParser.strip(raw), "INFO [12:00] ERROR done")
+
+        let segments = ANSIParser.parse(raw)
+        XCTAssertEqual(segments.count, 4)
+        XCTAssertEqual(segments[0].text, "INFO")
+        XCTAssertEqual(segments[0].style?.color, ANSIRGB(46, 204, 112))
+        XCTAssertEqual(segments[1].text, " [12:00] ")
+        XCTAssertNil(segments[1].style)
+        XCTAssertEqual(segments[2].text, "ERROR")
+        XCTAssertEqual(segments[2].style?.bold, true)
+        XCTAssertEqual(segments[2].style?.color, ANSIRGB(255, 33, 89))
+        XCTAssertEqual(segments[3].text, " done")
+        XCTAssertNil(segments[3].style)
+
+        let attr = ANSIParser.attributedString(for: raw, highlight: "error", isDark: true)
+        XCTAssertEqual(String(attr.characters), "INFO [12:00] ERROR done")
+    }
 }

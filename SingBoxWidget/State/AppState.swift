@@ -7,6 +7,8 @@ public enum PopoverTab: String, CaseIterable, Identifiable, Sendable {
     case overview
     case groups
     case connections
+    case logs
+    case tools
     case tailscale
 
     public var id: String { rawValue }
@@ -16,6 +18,8 @@ public enum PopoverTab: String, CaseIterable, Identifiable, Sendable {
         case .overview: return "概览"
         case .groups: return "节点"
         case .connections: return "连接"
+        case .logs: return "日志"
+        case .tools: return "工具"
         case .tailscale: return "Tailscale"
         }
     }
@@ -25,6 +29,8 @@ public enum PopoverTab: String, CaseIterable, Identifiable, Sendable {
         case .overview: return "gauge.with.dots.needle.33percent"
         case .groups: return "point.3.connected.trianglepath.dotted"
         case .connections: return "arrow.left.arrow.right"
+        case .logs: return "terminal"
+        case .tools: return "wrench.and.screwdriver"
         case .tailscale: return "network"
         }
     }
@@ -60,6 +66,7 @@ public enum MenuBarStatusIndicator: Equatable, Sendable {
 public final class AppState {
     public static let statusHistoryLength = 30
     public static let closedConnectionsMax = 1000
+    public static let maxLogEntries = 1000
 
     // MARK: - Stored Servers
     public private(set) var servers: [ServerConfig] = []
@@ -107,6 +114,18 @@ public final class AppState {
     public private(set) var tailscaleError: String?
     public private(set) var tailscaleUnsupported: Bool = false
 
+    public private(set) var logEntries: [DaemonLogEntry] = []
+    public private(set) var defaultLogLevel: DaemonLogLevel?
+    public private(set) var logsLoaded: Bool = false
+    public private(set) var logsError: String?
+
+    public private(set) var outbounds: [OutboundGroupItem] = []
+    public private(set) var outboundsLoaded: Bool = false
+    public private(set) var outboundsError: String?
+
+    public private(set) var deprecatedWarnings: [DaemonDeprecatedWarning] = []
+    public private(set) var deprecatedWarningsDismissedInSession: Bool = false
+
     public private(set) var testingGroupTags: Set<String> = []
     public private(set) var testingAllGroups: Bool = false
     public private(set) var pendingClashMode: String?
@@ -118,10 +137,30 @@ public final class AppState {
     public private(set) var hideMenuBarSpeed: Bool = false
     public private(set) var connectionStateFilter: ConnectionStateFilter = .active
     public private(set) var connectionSortMode: ConnectionSortMode = .date
+    public private(set) var logLevelFilter: LogLevelFilterPreference = .default
+    public private(set) var logWrapLines: Bool = true
+    public private(set) var logAutoScroll: Bool = true
+    public private(set) var disableDeprecatedWarnings: Bool = false
+    public private(set) var selectedToolMode: NetworkToolMode = .networkQuality
+    public private(set) var networkQualityConfigURL: String = NetworkQualityTestRequest.defaultConfigURL
+    public private(set) var networkQualitySerial: Bool = false
+    public private(set) var networkQualityHTTP3: Bool = false
+    public private(set) var networkQualityMaxRuntime: Int32 = 20
+    public private(set) var stunServer: String = STUNTestRequest.defaultServer
 
     private static let hideMenuBarSpeedKey = "hideMenuBarSpeed"
     private static let connectionStateFilterKey = "connectionStateFilter"
     private static let connectionSortModeKey = "connectionSortMode"
+    private static let logLevelFilterKey = "logLevelFilter"
+    private static let logWrapLinesKey = "logWrapLines"
+    private static let logAutoScrollKey = "logAutoScroll"
+    private static let disableDeprecatedWarningsKey = "disableDeprecatedWarnings"
+    private static let selectedToolModeKey = "selectedToolMode"
+    private static let networkQualityConfigURLKey = "networkQualityConfigURL"
+    private static let networkQualitySerialKey = "networkQualitySerial"
+    private static let networkQualityHTTP3Key = "networkQualityHTTP3"
+    private static let networkQualityMaxRuntimeKey = "networkQualityMaxRuntime"
+    private static let stunServerKey = "stunServer"
 
     // MARK: - Computed Status
     public var isServiceStarted: Bool {
@@ -163,6 +202,17 @@ public final class AppState {
         pendingClashMode ?? currentClashMode
     }
 
+    public var effectiveLogLevel: DaemonLogLevel {
+        logLevelFilter.logLevel ?? defaultLogLevel ?? .info
+    }
+
+    public var visibleDeprecatedWarnings: [DaemonDeprecatedWarning] {
+        guard !disableDeprecatedWarnings, !deprecatedWarningsDismissedInSession else {
+            return []
+        }
+        return deprecatedWarnings
+    }
+
     public var onMenuBarNeedsRefresh: (() -> Void)?
 
     // MARK: - Internals
@@ -170,6 +220,7 @@ public final class AppState {
     private let defaults: UserDefaults
     private var client: DaemonClient?
     private var generation: UInt64 = 0
+    private var logSequence: UInt64 = 0
 
     private var serviceStatusTask: Task<Void, Never>?
     private var statusTask: Task<Void, Never>?
@@ -177,6 +228,9 @@ public final class AppState {
     private var groupsTask: Task<Void, Never>?
     private var connectionsTask: Task<Void, Never>?
     private var tailscaleTask: Task<Void, Never>?
+    private var logsTask: Task<Void, Never>?
+    private var outboundsTask: Task<Void, Never>?
+    private var warningsTask: Task<Void, Never>?
     private var versionTask: Task<Void, Never>?
     private var toastClearTask: Task<Void, Never>?
 
@@ -196,6 +250,35 @@ public final class AppState {
         if let rawSort = defaults.string(forKey: Self.connectionSortModeKey),
            let savedSort = ConnectionSortMode(rawValue: rawSort) {
             self.connectionSortMode = savedSort
+        }
+        if let rawLogLevel = defaults.string(forKey: Self.logLevelFilterKey),
+           let savedLogLevel = LogLevelFilterPreference(rawValue: rawLogLevel) {
+            self.logLevelFilter = savedLogLevel
+        }
+        if defaults.object(forKey: Self.logWrapLinesKey) != nil {
+            self.logWrapLines = defaults.bool(forKey: Self.logWrapLinesKey)
+        }
+        if defaults.object(forKey: Self.logAutoScrollKey) != nil {
+            self.logAutoScroll = defaults.bool(forKey: Self.logAutoScrollKey)
+        }
+        self.disableDeprecatedWarnings = defaults.bool(forKey: Self.disableDeprecatedWarningsKey)
+        if let rawToolMode = defaults.string(forKey: Self.selectedToolModeKey),
+           let savedToolMode = NetworkToolMode(rawValue: rawToolMode) {
+            self.selectedToolMode = savedToolMode
+        }
+        if let savedConfigURL = defaults.string(forKey: Self.networkQualityConfigURLKey),
+           !savedConfigURL.isEmpty {
+            self.networkQualityConfigURL = savedConfigURL
+        }
+        self.networkQualitySerial = defaults.bool(forKey: Self.networkQualitySerialKey)
+        self.networkQualityHTTP3 = defaults.bool(forKey: Self.networkQualityHTTP3Key)
+        let savedRuntime = Int32(defaults.integer(forKey: Self.networkQualityMaxRuntimeKey))
+        if [20, 30, 60].contains(savedRuntime) {
+            self.networkQualityMaxRuntime = savedRuntime
+        }
+        if let savedSTUN = defaults.string(forKey: Self.stunServerKey),
+           !savedSTUN.isEmpty {
+            self.stunServer = savedSTUN
         }
         let loaded = store.load()
         self.servers = loaded.servers
@@ -340,6 +423,70 @@ public final class AppState {
         guard connectionSortMode != mode else { return }
         connectionSortMode = mode
         defaults.set(mode.rawValue, forKey: Self.connectionSortModeKey)
+    }
+
+    public func setLogLevelFilter(_ preference: LogLevelFilterPreference) {
+        guard logLevelFilter != preference else { return }
+        logLevelFilter = preference
+        defaults.set(preference.rawValue, forKey: Self.logLevelFilterKey)
+    }
+
+    public func setLogWrapLines(_ wrap: Bool) {
+        guard logWrapLines != wrap else { return }
+        logWrapLines = wrap
+        defaults.set(wrap, forKey: Self.logWrapLinesKey)
+    }
+
+    public func setLogAutoScroll(_ autoScroll: Bool) {
+        guard logAutoScroll != autoScroll else { return }
+        logAutoScroll = autoScroll
+        defaults.set(autoScroll, forKey: Self.logAutoScrollKey)
+    }
+
+    public func setDisableDeprecatedWarnings(_ disabled: Bool) {
+        guard disableDeprecatedWarnings != disabled else { return }
+        disableDeprecatedWarnings = disabled
+        defaults.set(disabled, forKey: Self.disableDeprecatedWarningsKey)
+    }
+
+    public func dismissDeprecatedWarningsForSession() {
+        deprecatedWarningsDismissedInSession = true
+    }
+
+    public func setSelectedToolMode(_ mode: NetworkToolMode) {
+        guard selectedToolMode != mode else { return }
+        selectedToolMode = mode
+        defaults.set(mode.rawValue, forKey: Self.selectedToolModeKey)
+    }
+
+    public func setNetworkQualityConfigURL(_ url: String) {
+        guard networkQualityConfigURL != url else { return }
+        networkQualityConfigURL = url
+        defaults.set(url, forKey: Self.networkQualityConfigURLKey)
+    }
+
+    public func setNetworkQualitySerial(_ serial: Bool) {
+        guard networkQualitySerial != serial else { return }
+        networkQualitySerial = serial
+        defaults.set(serial, forKey: Self.networkQualitySerialKey)
+    }
+
+    public func setNetworkQualityHTTP3(_ http3: Bool) {
+        guard networkQualityHTTP3 != http3 else { return }
+        networkQualityHTTP3 = http3
+        defaults.set(http3, forKey: Self.networkQualityHTTP3Key)
+    }
+
+    public func setNetworkQualityMaxRuntime(_ seconds: Int32) {
+        guard networkQualityMaxRuntime != seconds else { return }
+        networkQualityMaxRuntime = seconds
+        defaults.set(Int(seconds), forKey: Self.networkQualityMaxRuntimeKey)
+    }
+
+    public func setSTUNServer(_ server: String) {
+        guard stunServer != server else { return }
+        stunServer = server
+        defaults.set(server, forKey: Self.stunServerKey)
     }
 
     // MARK: - Actions (RPCs)
@@ -490,6 +637,30 @@ public final class AppState {
         client?.startTailscalePing(endpointTag: endpointTag, peerIP: peerIP)
     }
 
+    public func clearLogs() {
+        guard let client else { return }
+        Task {
+            do {
+                try await client.clearLogs()
+                self.logEntries = []
+            } catch {
+                self.presentToast("清空日志失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func startNetworkQualityTest(
+        _ request: NetworkQualityTestRequest
+    ) -> AsyncThrowingStream<NetworkQualityTestProgress, Error>? {
+        client?.startNetworkQualityTest(request)
+    }
+
+    public func startSTUNTest(
+        _ request: STUNTestRequest
+    ) -> AsyncThrowingStream<STUNTestProgress, Error>? {
+        client?.startSTUNTest(request)
+    }
+
     public func dismissToast() {
         toastClearTask?.cancel()
         toastClearTask = nil
@@ -557,6 +728,15 @@ public final class AppState {
         tailscaleLoaded = false
         tailscaleError = nil
         tailscaleUnsupported = false
+        logEntries = []
+        defaultLogLevel = nil
+        logsLoaded = false
+        logsError = nil
+        outbounds = []
+        outboundsLoaded = false
+        outboundsError = nil
+        deprecatedWarnings = []
+        deprecatedWarningsDismissedInSession = false
         testingGroupTags = []
         testingAllGroups = false
     }
@@ -570,6 +750,8 @@ public final class AppState {
         clashModeTask = nil
         versionTask?.cancel()
         versionTask = nil
+        warningsTask?.cancel()
+        warningsTask = nil
         stopOnDemandStreams()
     }
 
@@ -580,6 +762,10 @@ public final class AppState {
         connectionsTask = nil
         tailscaleTask?.cancel()
         tailscaleTask = nil
+        logsTask?.cancel()
+        logsTask = nil
+        outboundsTask?.cancel()
+        outboundsTask = nil
     }
 
     private func updateOnDemandStreams() {
@@ -602,6 +788,26 @@ public final class AppState {
         } else {
             connectionsTask?.cancel()
             connectionsTask = nil
+        }
+
+        // Only stream logs when user is actively on the Logs tab
+        if selectedTab == .logs {
+            if logsTask == nil {
+                startLogsLoop(client: client, gen: currentGen)
+            }
+        } else {
+            logsTask?.cancel()
+            logsTask = nil
+        }
+
+        // Only stream outbounds when user is actively on the Tools tab
+        if selectedTab == .tools {
+            if outboundsTask == nil {
+                startOutboundsLoop(client: client, gen: currentGen)
+            }
+        } else {
+            outboundsTask?.cancel()
+            outboundsTask = nil
         }
 
         // Only stream Tailscale status when user is actively on the Tailscale tab
@@ -635,6 +841,7 @@ public final class AppState {
                         if message.status == .started && !wasStarted {
                             self.updateOnDemandStreams()
                             self.restartClashModeIfNeeded(client: client, gen: gen)
+                            self.fetchDeprecatedWarningsOnce(client: client, gen: gen)
                         } else if message.status != .started && wasStarted {
                             self.stopOnDemandStreams()
                             self.status = nil
@@ -670,6 +877,16 @@ public final class AppState {
             if let version = try? await client.getVersion(timeout: 8) {
                 guard let self, self.generation == gen else { return }
                 self.serverVersion = version
+            }
+        }
+    }
+
+    private func fetchDeprecatedWarningsOnce(client: DaemonClient, gen: UInt64) {
+        warningsTask?.cancel()
+        warningsTask = Task { [weak self] in
+            if let warnings = try? await client.getDeprecatedWarnings(timeout: 10) {
+                guard let self, self.generation == gen else { return }
+                self.deprecatedWarnings = warnings
             }
         }
     }
@@ -830,6 +1047,86 @@ public final class AppState {
                         self.tailscaleUnsupported = true
                     }
                     self.tailscaleError = msg
+                    if terminal { return }
+                }
+                attempt += 1
+                let delaySec = min(attempt, 5)
+                try? await Task.sleep(nanoseconds: UInt64(delaySec) * 1_000_000_000)
+            }
+        }
+    }
+
+    private func startLogsLoop(client: DaemonClient, gen: UInt64) {
+        logsTask?.cancel()
+        logsTask = Task { [weak self] in
+            var attempt = 0
+            while !Task.isCancelled {
+                if let self, self.generation == gen {
+                    self.logsError = nil
+                }
+                do {
+                    if let level = try? await client.getDefaultLogLevel(timeout: 10) {
+                        guard let self, self.generation == gen else { return }
+                        self.defaultLogLevel = level
+                    }
+                    for try await batch in client.subscribeLog() {
+                        guard let self, self.generation == gen else { return }
+                        attempt = 0
+                        if batch.reset {
+                            if let level = try? await client.getDefaultLogLevel(timeout: 10),
+                               self.generation == gen {
+                                self.defaultLogLevel = level
+                            }
+                        }
+                        self.applyLogBatch(batch)
+                        self.logsLoaded = true
+                        self.logsError = nil
+                    }
+                } catch {
+                    if Task.isCancelled { return }
+                    guard let self, self.generation == gen else { return }
+                    let (msg, terminal) = Self.describeError(error)
+                    self.logsError = msg
+                    if terminal { return }
+                }
+                attempt += 1
+                let delaySec = min(attempt, 5)
+                try? await Task.sleep(nanoseconds: UInt64(delaySec) * 1_000_000_000)
+            }
+        }
+    }
+
+    private func applyLogBatch(_ batch: DaemonLogBatch) {
+        var next = batch.reset ? [] : logEntries
+        next.reserveCapacity(min(next.count + batch.messages.count, Self.maxLogEntries))
+        for item in batch.messages {
+            logSequence &+= 1
+            next.append(DaemonLogEntry(id: logSequence, level: item.level, message: item.message))
+        }
+        if next.count > Self.maxLogEntries {
+            next.removeFirst(next.count - Self.maxLogEntries)
+        }
+        logEntries = next
+    }
+
+    private func startOutboundsLoop(client: DaemonClient, gen: UInt64) {
+        outboundsTask?.cancel()
+        outboundsTask = Task { [weak self] in
+            var attempt = 0
+            while !Task.isCancelled {
+                do {
+                    for try await list in client.subscribeOutbounds() {
+                        guard let self, self.generation == gen else { return }
+                        attempt = 0
+                        self.outbounds = list
+                        self.outboundsLoaded = true
+                        self.outboundsError = nil
+                    }
+                } catch {
+                    if Task.isCancelled { return }
+                    guard let self, self.generation == gen else { return }
+                    let (msg, terminal) = Self.describeError(error)
+                    self.outboundsError = msg
                     if terminal { return }
                 }
                 attempt += 1

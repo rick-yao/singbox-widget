@@ -129,6 +129,35 @@ public final class DaemonClient: Sendable {
         )
     }
 
+    public func getDefaultLogLevel(timeout: TimeInterval = 10) async throws -> DaemonLogLevel {
+        let data = try await transport.unary(
+            service: Self.serviceName,
+            method: "GetDefaultLogLevel",
+            requestPayload: StartedServiceCodec.encodeEmpty(),
+            timeout: timeout
+        )
+        return try StartedServiceCodec.decodeDefaultLogLevel(data)
+    }
+
+    public func clearLogs(timeout: TimeInterval = 10) async throws {
+        _ = try await transport.unary(
+            service: Self.serviceName,
+            method: "ClearLogs",
+            requestPayload: StartedServiceCodec.encodeEmpty(),
+            timeout: timeout
+        )
+    }
+
+    public func getDeprecatedWarnings(timeout: TimeInterval = 10) async throws -> [DaemonDeprecatedWarning] {
+        let data = try await transport.unary(
+            service: Self.serviceName,
+            method: "GetDeprecatedWarnings",
+            requestPayload: StartedServiceCodec.encodeEmpty(),
+            timeout: timeout
+        )
+        return try StartedServiceCodec.decodeDeprecatedWarnings(data)
+    }
+
     // MARK: - Server Streaming RPCs
 
     public func subscribeServiceStatus() -> AsyncThrowingStream<ServiceStatusMessage, Error> {
@@ -219,6 +248,54 @@ public final class DaemonClient: Sendable {
                 )
             ),
             decode: StartedServiceCodec.decodeTailscalePingResponse
+        )
+    }
+
+    public func subscribeLog() -> AsyncThrowingStream<DaemonLogBatch, Error> {
+        mapStream(
+            transport.serverStream(
+                service: Self.serviceName,
+                method: "SubscribeLog",
+                requestPayload: StartedServiceCodec.encodeEmpty()
+            ),
+            decode: StartedServiceCodec.decodeLogBatch
+        )
+    }
+
+    public func subscribeOutbounds() -> AsyncThrowingStream<[OutboundGroupItem], Error> {
+        mapStream(
+            transport.serverStream(
+                service: Self.serviceName,
+                method: "SubscribeOutbounds",
+                requestPayload: StartedServiceCodec.encodeEmpty()
+            ),
+            decode: StartedServiceCodec.decodeOutboundList
+        )
+    }
+
+    public func startNetworkQualityTest(
+        _ request: NetworkQualityTestRequest
+    ) -> AsyncThrowingStream<NetworkQualityTestProgress, Error> {
+        mapStream(
+            transport.serverStream(
+                service: Self.serviceName,
+                method: "StartNetworkQualityTest",
+                requestPayload: StartedServiceCodec.encodeNetworkQualityTestRequest(request)
+            ),
+            decode: StartedServiceCodec.decodeNetworkQualityTestProgress
+        )
+    }
+
+    public func startSTUNTest(
+        _ request: STUNTestRequest
+    ) -> AsyncThrowingStream<STUNTestProgress, Error> {
+        mapStream(
+            transport.serverStream(
+                service: Self.serviceName,
+                method: "StartSTUNTest",
+                requestPayload: StartedServiceCodec.encodeSTUNTestRequest(request)
+            ),
+            decode: StartedServiceCodec.decodeSTUNTestProgress
         )
     }
 

@@ -542,3 +542,280 @@ public struct TailscalePingResponse: Equatable, Sendable {
         self.peerRelay = peerRelay
     }
 }
+
+// MARK: - Logs Models
+
+public enum DaemonLogLevel: Int32, CaseIterable, Identifiable, Comparable, Sendable {
+    case panic = 0
+    case fatal = 1
+    case error = 2
+    case warn = 3
+    case info = 4
+    case debug = 5
+    case trace = 6
+
+    public var id: Int32 { rawValue }
+
+    public static func < (lhs: DaemonLogLevel, rhs: DaemonLogLevel) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+
+    public var title: String {
+        switch self {
+        case .panic: return "Panic"
+        case .fatal: return "Fatal"
+        case .error: return "Error"
+        case .warn: return "Warn"
+        case .info: return "Info"
+        case .debug: return "Debug"
+        case .trace: return "Trace"
+        }
+    }
+
+    public static let filterOptions: [DaemonLogLevel] = [.error, .warn, .info, .debug, .trace]
+}
+
+public enum LogLevelFilterPreference: String, CaseIterable, Identifiable, Sendable {
+    case `default`
+    case error
+    case warn
+    case info
+    case debug
+    case trace
+
+    public var id: String { rawValue }
+
+    public var logLevel: DaemonLogLevel? {
+        switch self {
+        case .default: return nil
+        case .error: return .error
+        case .warn: return .warn
+        case .info: return .info
+        case .debug: return .debug
+        case .trace: return .trace
+        }
+    }
+
+    public func displayTitle(defaultLevel: DaemonLogLevel?) -> String {
+        switch self {
+        case .default:
+            if let defaultLevel {
+                return "默认 (\(defaultLevel.title))"
+            }
+            return "默认"
+        case .error: return "Error"
+        case .warn: return "Warn"
+        case .info: return "Info"
+        case .debug: return "Debug"
+        case .trace: return "Trace"
+        }
+    }
+}
+
+public struct DaemonLogMessage: Equatable, Sendable {
+    public var level: DaemonLogLevel
+    public var message: String
+
+    public init(level: DaemonLogLevel = .info, message: String = "") {
+        self.level = level
+        self.message = message
+    }
+}
+
+public struct DaemonLogBatch: Equatable, Sendable {
+    public var messages: [DaemonLogMessage]
+    public var reset: Bool
+
+    public init(messages: [DaemonLogMessage] = [], reset: Bool = false) {
+        self.messages = messages
+        self.reset = reset
+    }
+}
+
+public struct DaemonLogEntry: Identifiable, Equatable, Sendable {
+    public let id: UInt64
+    public let level: DaemonLogLevel
+    public let message: String
+    public let plainText: String
+
+    public init(id: UInt64, level: DaemonLogLevel, message: String) {
+        self.id = id
+        self.level = level
+        self.message = message
+        self.plainText = ANSIParser.strip(message)
+    }
+}
+
+// MARK: - Deprecated Warnings Models
+
+public struct DaemonDeprecatedWarning: Identifiable, Equatable, Sendable {
+    public var id: String { "\(deprecatedVersion)|\(scheduledVersion)|\(message)" }
+    public var message: String
+    public var impending: Bool
+    public var migrationLink: String
+    public var description: String
+    public var deprecatedVersion: String
+    public var scheduledVersion: String
+
+    public init(
+        message: String = "",
+        impending: Bool = false,
+        migrationLink: String = "",
+        description: String = "",
+        deprecatedVersion: String = "",
+        scheduledVersion: String = ""
+    ) {
+        self.message = message
+        self.impending = impending
+        self.migrationLink = migrationLink
+        self.description = description
+        self.deprecatedVersion = deprecatedVersion
+        self.scheduledVersion = scheduledVersion
+    }
+
+    public var validMigrationURL: URL? {
+        guard !migrationLink.isEmpty,
+              let url = URL(string: migrationLink),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            return nil
+        }
+        return url
+    }
+}
+
+// MARK: - Network Diagnostics Tools Models
+
+public enum NetworkToolMode: String, CaseIterable, Identifiable, Sendable {
+    case networkQuality
+    case stun
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .networkQuality: return "网络质量"
+        case .stun: return "STUN / NAT"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .networkQuality: return "speedometer"
+        case .stun: return "arrow.triangle.2.circlepath"
+        }
+    }
+}
+
+public struct NetworkQualityTestRequest: Equatable, Sendable {
+    public static let defaultConfigURL = "https://mensura.cdn-apple.com/api/v1/gm/config"
+
+    public var configURL: String
+    public var outboundTag: String
+    public var serial: Bool
+    public var maxRuntimeSeconds: Int32
+    public var http3: Bool
+
+    public init(
+        configURL: String = Self.defaultConfigURL,
+        outboundTag: String = "",
+        serial: Bool = false,
+        maxRuntimeSeconds: Int32 = 20,
+        http3: Bool = false
+    ) {
+        self.configURL = configURL
+        self.outboundTag = outboundTag
+        self.serial = serial
+        self.maxRuntimeSeconds = maxRuntimeSeconds
+        self.http3 = http3
+    }
+}
+
+public struct NetworkQualityTestProgress: Equatable, Sendable {
+    public var phase: Int32
+    public var downloadCapacity: Int64
+    public var uploadCapacity: Int64
+    public var downloadRPM: Int32
+    public var uploadRPM: Int32
+    public var idleLatencyMs: Int32
+    public var elapsedMs: Int64
+    public var isFinal: Bool
+    public var error: String
+    public var downloadCapacityAccuracy: Int32
+    public var uploadCapacityAccuracy: Int32
+    public var downloadRPMAccuracy: Int32
+    public var uploadRPMAccuracy: Int32
+
+    public init(
+        phase: Int32 = 0,
+        downloadCapacity: Int64 = 0,
+        uploadCapacity: Int64 = 0,
+        downloadRPM: Int32 = 0,
+        uploadRPM: Int32 = 0,
+        idleLatencyMs: Int32 = 0,
+        elapsedMs: Int64 = 0,
+        isFinal: Bool = false,
+        error: String = "",
+        downloadCapacityAccuracy: Int32 = 0,
+        uploadCapacityAccuracy: Int32 = 0,
+        downloadRPMAccuracy: Int32 = 0,
+        uploadRPMAccuracy: Int32 = 0
+    ) {
+        self.phase = phase
+        self.downloadCapacity = downloadCapacity
+        self.uploadCapacity = uploadCapacity
+        self.downloadRPM = downloadRPM
+        self.uploadRPM = uploadRPM
+        self.idleLatencyMs = idleLatencyMs
+        self.elapsedMs = elapsedMs
+        self.isFinal = isFinal
+        self.error = error
+        self.downloadCapacityAccuracy = downloadCapacityAccuracy
+        self.uploadCapacityAccuracy = uploadCapacityAccuracy
+        self.downloadRPMAccuracy = downloadRPMAccuracy
+        self.uploadRPMAccuracy = uploadRPMAccuracy
+    }
+}
+
+public struct STUNTestRequest: Equatable, Sendable {
+    public static let defaultServer = "stun.voipgate.com:3478"
+
+    public var server: String
+    public var outboundTag: String
+
+    public init(server: String = Self.defaultServer, outboundTag: String = "") {
+        self.server = server
+        self.outboundTag = outboundTag
+    }
+}
+
+public struct STUNTestProgress: Equatable, Sendable {
+    public var phase: Int32
+    public var externalAddr: String
+    public var latencyMs: Int32
+    public var natMapping: Int32
+    public var natFiltering: Int32
+    public var isFinal: Bool
+    public var error: String
+    public var natTypeSupported: Bool
+
+    public init(
+        phase: Int32 = 0,
+        externalAddr: String = "",
+        latencyMs: Int32 = 0,
+        natMapping: Int32 = 0,
+        natFiltering: Int32 = 0,
+        isFinal: Bool = false,
+        error: String = "",
+        natTypeSupported: Bool = false
+    ) {
+        self.phase = phase
+        self.externalAddr = externalAddr
+        self.latencyMs = latencyMs
+        self.natMapping = natMapping
+        self.natFiltering = natFiltering
+        self.isFinal = isFinal
+        self.error = error
+        self.natTypeSupported = natTypeSupported
+    }
+}

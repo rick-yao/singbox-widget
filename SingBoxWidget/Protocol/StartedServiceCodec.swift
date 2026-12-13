@@ -72,6 +72,23 @@ public enum StartedServiceCodec {
         return encoder.data
     }
 
+    public static func encodeNetworkQualityTestRequest(_ request: NetworkQualityTestRequest) -> Data {
+        var encoder = ProtobufEncoder()
+        encoder.writeString(fieldNumber: 1, value: request.configURL)
+        encoder.writeString(fieldNumber: 2, value: request.outboundTag)
+        encoder.writeBool(fieldNumber: 3, value: request.serial)
+        encoder.writeInt32(fieldNumber: 4, value: request.maxRuntimeSeconds)
+        encoder.writeBool(fieldNumber: 5, value: request.http3)
+        return encoder.data
+    }
+
+    public static func encodeSTUNTestRequest(_ request: STUNTestRequest) -> Data {
+        var encoder = ProtobufEncoder()
+        encoder.writeString(fieldNumber: 1, value: request.server)
+        encoder.writeString(fieldNumber: 2, value: request.outboundTag)
+        return encoder.data
+    }
+
     // MARK: - Responses (Decode)
 
     public static func decodeVersion(_ data: Data) throws -> DaemonVersion {
@@ -425,5 +442,149 @@ public enum StartedServiceCodec {
             }
         }
         return res
+    }
+
+    // MARK: - Logs, Warnings & Tools Decoders
+
+    public static func decodeLogBatch(_ data: Data) throws -> DaemonLogBatch {
+        var decoder = ProtobufDecoder(data: data)
+        var batch = DaemonLogBatch()
+        while let (field, wire) = try decoder.nextField() {
+            switch (field, wire) {
+            case (1, .lengthDelimited):
+                let sub = try decoder.readLengthDelimited()
+                batch.messages.append(try decodeLogMessage(sub))
+            case (2, .varint):
+                batch.reset = try decoder.readBool()
+            default:
+                try decoder.skipField(wireType: wire)
+            }
+        }
+        return batch
+    }
+
+    public static func decodeLogMessage(_ data: Data) throws -> DaemonLogMessage {
+        var decoder = ProtobufDecoder(data: data)
+        var msg = DaemonLogMessage()
+        while let (field, wire) = try decoder.nextField() {
+            switch (field, wire) {
+            case (1, .varint):
+                let raw = try decoder.readInt32()
+                msg.level = DaemonLogLevel(rawValue: raw) ?? .info
+            case (2, .lengthDelimited):
+                msg.message = try decoder.readString()
+            default:
+                try decoder.skipField(wireType: wire)
+            }
+        }
+        return msg
+    }
+
+    public static func decodeDefaultLogLevel(_ data: Data) throws -> DaemonLogLevel {
+        var decoder = ProtobufDecoder(data: data)
+        var level: DaemonLogLevel = .info
+        while let (field, wire) = try decoder.nextField() {
+            switch (field, wire) {
+            case (1, .varint):
+                let raw = try decoder.readInt32()
+                level = DaemonLogLevel(rawValue: raw) ?? .info
+            default:
+                try decoder.skipField(wireType: wire)
+            }
+        }
+        return level
+    }
+
+    public static func decodeDeprecatedWarnings(_ data: Data) throws -> [DaemonDeprecatedWarning] {
+        var decoder = ProtobufDecoder(data: data)
+        var warnings: [DaemonDeprecatedWarning] = []
+        while let (field, wire) = try decoder.nextField() {
+            switch (field, wire) {
+            case (1, .lengthDelimited):
+                let sub = try decoder.readLengthDelimited()
+                warnings.append(try decodeDeprecatedWarning(sub))
+            default:
+                try decoder.skipField(wireType: wire)
+            }
+        }
+        return warnings
+    }
+
+    public static func decodeDeprecatedWarning(_ data: Data) throws -> DaemonDeprecatedWarning {
+        var decoder = ProtobufDecoder(data: data)
+        var warning = DaemonDeprecatedWarning()
+        while let (field, wire) = try decoder.nextField() {
+            switch (field, wire) {
+            case (1, .lengthDelimited): warning.message = try decoder.readString()
+            case (2, .varint): warning.impending = try decoder.readBool()
+            case (3, .lengthDelimited): warning.migrationLink = try decoder.readString()
+            case (4, .lengthDelimited): warning.description = try decoder.readString()
+            case (5, .lengthDelimited): warning.deprecatedVersion = try decoder.readString()
+            case (6, .lengthDelimited): warning.scheduledVersion = try decoder.readString()
+            default:
+                try decoder.skipField(wireType: wire)
+            }
+        }
+        return warning
+    }
+
+    public static func decodeOutboundList(_ data: Data) throws -> [OutboundGroupItem] {
+        var decoder = ProtobufDecoder(data: data)
+        var outbounds: [OutboundGroupItem] = []
+        while let (field, wire) = try decoder.nextField() {
+            switch (field, wire) {
+            case (1, .lengthDelimited):
+                let sub = try decoder.readLengthDelimited()
+                outbounds.append(try decodeGroupItem(sub))
+            default:
+                try decoder.skipField(wireType: wire)
+            }
+        }
+        return outbounds
+    }
+
+    public static func decodeNetworkQualityTestProgress(_ data: Data) throws -> NetworkQualityTestProgress {
+        var decoder = ProtobufDecoder(data: data)
+        var progress = NetworkQualityTestProgress()
+        while let (field, wire) = try decoder.nextField() {
+            switch (field, wire) {
+            case (1, .varint): progress.phase = try decoder.readInt32()
+            case (2, .varint): progress.downloadCapacity = try decoder.readInt64()
+            case (3, .varint): progress.uploadCapacity = try decoder.readInt64()
+            case (4, .varint): progress.downloadRPM = try decoder.readInt32()
+            case (5, .varint): progress.uploadRPM = try decoder.readInt32()
+            case (6, .varint): progress.idleLatencyMs = try decoder.readInt32()
+            case (7, .varint): progress.elapsedMs = try decoder.readInt64()
+            case (8, .varint): progress.isFinal = try decoder.readBool()
+            case (9, .lengthDelimited): progress.error = try decoder.readString()
+            case (10, .varint): progress.downloadCapacityAccuracy = try decoder.readInt32()
+            case (11, .varint): progress.uploadCapacityAccuracy = try decoder.readInt32()
+            case (12, .varint): progress.downloadRPMAccuracy = try decoder.readInt32()
+            case (13, .varint): progress.uploadRPMAccuracy = try decoder.readInt32()
+            default:
+                try decoder.skipField(wireType: wire)
+            }
+        }
+        return progress
+    }
+
+    public static func decodeSTUNTestProgress(_ data: Data) throws -> STUNTestProgress {
+        var decoder = ProtobufDecoder(data: data)
+        var progress = STUNTestProgress()
+        while let (field, wire) = try decoder.nextField() {
+            switch (field, wire) {
+            case (1, .varint): progress.phase = try decoder.readInt32()
+            case (2, .lengthDelimited): progress.externalAddr = try decoder.readString()
+            case (3, .varint): progress.latencyMs = try decoder.readInt32()
+            case (4, .varint): progress.natMapping = try decoder.readInt32()
+            case (5, .varint): progress.natFiltering = try decoder.readInt32()
+            case (6, .varint): progress.isFinal = try decoder.readBool()
+            case (7, .lengthDelimited): progress.error = try decoder.readString()
+            case (8, .varint): progress.natTypeSupported = try decoder.readBool()
+            default:
+                try decoder.skipField(wireType: wire)
+            }
+        }
+        return progress
     }
 }

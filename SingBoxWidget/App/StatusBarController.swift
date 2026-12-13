@@ -37,7 +37,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private static let logger = Logger(subsystem: "com.rick.singbox-widget", category: "StatusBar")
     private static let itemSize = NSSize(width: 74, height: 22)
     private static let compactItemSize = NSSize(width: 24, height: 22)
-    private static let panelSize = NSSize(width: 380, height: 536)
+    private static let panelSize = NSSize(width: 424, height: 564)
 
     private let appState: AppState
     private let statusItem: NSStatusItem

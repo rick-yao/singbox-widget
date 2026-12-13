@@ -28,6 +28,9 @@
 		9460D7A768F4D89ED2D4243A /* DaemonClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47EDEA694F501C71A0DE779F /* DaemonClient.swift */; };
 		967EFCBB14AA4F2E152E96F9 /* PopoverRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DC945B9FAF160644CC95EAD /* PopoverRootView.swift */; };
 		9712DA8E6BD31B4919A4FB9D /* TailscaleTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1458BCCD877627AC2D6A209F /* TailscaleTabView.swift */; };
+		A1B2C3D4E5F60718293A4B01 /* ANSIParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B02 /* ANSIParser.swift */; };
+		A1B2C3D4E5F60718293A4B03 /* LogsTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B04 /* LogsTabView.swift */; };
+		A1B2C3D4E5F60718293A4B05 /* ToolsTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B06 /* ToolsTabView.swift */; };
 		98FDE9A5ED4DC7FCE1E00F9B /* StartedServiceCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 476DDC6BB5D80C14988E5629 /* StartedServiceCodec.swift */; };
 		ADD1D0800F1255D6403A1692 /* ProtobufCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B376F05F4CA3DF8BEE231D2 /* ProtobufCodec.swift */; };
 		B1ADBFDDEA6D57FA4031BD1C /* StatusBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78DDC7A5A6CB500A267EF4F5 /* StatusBarController.swift */; };
@@ -72,6 +75,9 @@
 		92215408984D187A5DB9D20D /* ConnectionsTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionsTabView.swift; sourceTree = "<group>"; };
 		9B1972E568A46CD61184EEBC /* AppKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppKit.framework; path = System/Library/Frameworks/AppKit.framework; sourceTree = SDKROOT; };
 		9BCC1E879F449C80FB703403 /* DaemonModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaemonModels.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B02 /* ANSIParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ANSIParser.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B04 /* LogsTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogsTabView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B06 /* ToolsTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolsTabView.swift; sourceTree = "<group>"; };
 		AB376DD9A7789117B9F30B2C /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Network.framework; path = System/Library/Frameworks/Network.framework; sourceTree = SDKROOT; };
 		AF113A87A1ACFB2F556210EC /* SettingsWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowView.swift; sourceTree = "<group>"; };
 		B1E41CB2DD511A6C88C81FF6 /* ProtobufCodecTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtobufCodecTests.swift; sourceTree = "<group>"; };
@@ -165,6 +171,7 @@
 			isa = PBXGroup;
 			children = (
 				9BCC1E879F449C80FB703403 /* DaemonModels.swift */,
+				A1B2C3D4E5F60718293A4B02 /* ANSIParser.swift */,
 				435C558C639971AC2F466D2E /* Formatters.swift */,
 				5358464110AE9739E5188B1B /* ServerConfig.swift */,
 			);
@@ -180,7 +187,9 @@
 				15BFE3F4CFCCF06092260CDE /* OverviewTabView.swift */,
 				7DC945B9FAF160644CC95EAD /* PopoverRootView.swift */,
 				AF113A87A1ACFB2F556210EC /* SettingsWindowView.swift */,
+				A1B2C3D4E5F60718293A4B04 /* LogsTabView.swift */,
 				1458BCCD877627AC2D6A209F /* TailscaleTabView.swift */,
+				A1B2C3D4E5F60718293A4B06 /* ToolsTabView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -340,6 +349,9 @@
 				98FDE9A5ED4DC7FCE1E00F9B /* StartedServiceCodec.swift in Sources */,
 				B1ADBFDDEA6D57FA4031BD1C /* StatusBarController.swift in Sources */,
 				9712DA8E6BD31B4919A4FB9D /* TailscaleTabView.swift in Sources */,
+				A1B2C3D4E5F60718293A4B01 /* ANSIParser.swift in Sources */,
+				A1B2C3D4E5F60718293A4B03 /* LogsTabView.swift in Sources */,
+				A1B2C3D4E5F60718293A4B05 /* ToolsTabView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
