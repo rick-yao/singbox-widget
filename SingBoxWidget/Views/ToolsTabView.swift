@@ -805,6 +805,7 @@ private struct STUNToolCard: View {
 
 // MARK: - Shared Outbound Selector Row & Drill-Down Picker
 
+@MainActor
 @ViewBuilder
 private func outboundSelectorRow(
     selectedTag: String,
