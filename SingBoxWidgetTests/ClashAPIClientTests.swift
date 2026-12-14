@@ -46,9 +46,11 @@ final class ClashAPIClientTests: XCTestCase {
         let client = ClashAPIClient(server: server)
         defer { client.invalidate() }
 
-        // 1. Version normalization ("sing-box 1.11.4" -> "1.11.4")
+        // 1. Version normalization ("sing-box 1.11.4" -> "1.11.4", "sing-box v1.14.9" -> "1.14.9")
         let version = try await client.getVersion(timeout: 5)
         XCTAssertEqual(version.version, "1.11.4")
+        XCTAssertEqual(ClashAPIClient.normalizeVersionString("sing-box v1.14.9"), "1.14.9")
+        XCTAssertEqual(ClashAPIClient.normalizeVersionString("v1.18.10"), "1.18.10")
 
         // 2. Clash mode GET + PATCH
         let modeStatus = try await client.getClashModeStatus(timeout: 5)

@@ -774,15 +774,20 @@ public final class ClashAPIClient: BackendTransport, @unchecked Sendable {
 
     // MARK: - Data Mapping & Formatting Helpers
 
-    private static func normalizeVersionString(_ raw: String) -> String {
-        let lower = raw.lowercased()
-        if lower.hasPrefix("sing-box ") {
-            let trimmed = String(raw.dropFirst("sing-box ".count)).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                return trimmed
+    static func normalizeVersionString(_ raw: String) -> String {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.lowercased().hasPrefix("sing-box ") {
+            let dropped = String(value.dropFirst("sing-box ".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !dropped.isEmpty {
+                value = dropped
             }
         }
-        return raw
+        if (value.hasPrefix("v") || value.hasPrefix("V")),
+           let second = value.dropFirst().first,
+           second.isNumber {
+            value = String(value.dropFirst())
+        }
+        return value
     }
 
     private static func mapClashModeStatus(_ dto: ClashConfigsDTO) -> ClashModeStatusMessage {

@@ -2,6 +2,17 @@
 
 本项目采用语义化版本号管理，版本单一数据源位于 [`Config/Version.xcconfig`](Config/Version.xcconfig)。
 
+## [1.2] - 2026-12-14
+
+### Added
+- **Clash API 双协议支持**：新增纯原生 Swift REST + WebSocket Clash API 客户端，支持与 `sing-box` 原生 gRPC-Web 实例并存管理。
+- **自动协议识别**：实例配置新增「自动识别 / sing-box 原生 / Clash API」协议模式（默认自动识别），自动过滤 SPA HTML 回退响应，并在连接 Clash API 实例时自动隐藏不支持的「工具」与「Tailscale」标签页。
+
+### Improved
+- **热点性能优化**：零分配纯整数 UTF-8 ISO8601 解析器（兼容 Go 纳秒时间戳）、`/connections` 已知连接快速解码与空闲更新抑制、弹窗关闭时精简后台流、连接页去重轮询与自动协议探测结果缓存。
+- **中英文 Tab 布局适配**：简体中文保持 `424pt` 紧凑宽度，英文自动适配 `464pt` 并采用按文字长度比例分配的 `ProportionalTabBarLayout`，彻底消除英文标签省略号截断。
+- 修复 Clash `/version` 返回 `"sing-box v1.14.9"` 时标题栏重复显示 `vv` 前缀的问题。
+
 ## [1.1.1] - 2026-12-14
 
 ### Improved
