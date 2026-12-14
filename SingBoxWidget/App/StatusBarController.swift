@@ -108,6 +108,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         button.target = self
         button.action = #selector(handleStatusButtonClick(_:))
 
+        #if compiler(>=6.4)
         if #available(macOS 27.0, *) {
             statusItem.expandedInterfaceDelegate = self
             // macOS 27 delivers primary clicks via expandedInterfaceDelegate;
@@ -116,6 +117,9 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         } else {
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
+        #else
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        #endif
     }
 
     private func ensurePanel() -> MenuBarPanel {
@@ -284,9 +288,11 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             appState.setPopoverVisible(false)
             schedulePanelTeardown()
         }
+        #if compiler(>=6.4)
         if cancelSession, #available(macOS 27.0, *) {
             statusItem.expandedInterfaceSession?.cancel()
         }
+        #endif
     }
 
     private func positionPanelBelowStatusItem(_ panel: MenuBarPanel) {
@@ -652,6 +658,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     }
 }
 
+#if compiler(>=6.4)
 @available(macOS 27.0, *)
 extension StatusBarController: NSStatusItemExpandedInterfaceDelegate {
     nonisolated func statusItem(
@@ -676,3 +683,4 @@ extension StatusBarController: NSStatusItemExpandedInterfaceDelegate {
         }
     }
 }
+#endif
