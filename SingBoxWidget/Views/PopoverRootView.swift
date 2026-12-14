@@ -2,6 +2,21 @@ import AppKit
 import SwiftUI
 
 struct PopoverRootView: View {
+    static let panelHeight: CGFloat = 564
+
+    static func panelWidth(for language: ResolvedLanguage) -> CGFloat {
+        switch language {
+        case .zhHans:
+            return 424
+        case .english:
+            return 464
+        }
+    }
+
+    static func panelSize(for language: ResolvedLanguage) -> NSSize {
+        NSSize(width: panelWidth(for: language), height: panelHeight)
+    }
+
     @Bindable var appState: AppState
     let onOpenSettings: () -> Void
     let onQuit: () -> Void
@@ -64,7 +79,7 @@ struct PopoverRootView: View {
         }
         .environment(\.appLanguage, appState.resolvedLanguage)
         .environment(\.locale, appState.resolvedLanguage.locale)
-        .frame(width: 424, height: 564)
+        .frame(width: Self.panelWidth(for: appState.resolvedLanguage), height: Self.panelHeight)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -243,7 +258,7 @@ struct PopoverRootView: View {
         let barFill: Color = isDark ? Color.black.opacity(0.26) : Color.black.opacity(0.055)
         let barStroke: Color = isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05)
 
-        return HStack(spacing: 2) {
+        return ProportionalTabBarLayout(spacing: 2) {
             ForEach(appState.availableTabs) { tab in
                 tabSelectorButton(tab, isDark: isDark)
             }
@@ -259,6 +274,18 @@ struct PopoverRootView: View {
         )
     }
 
+    @ViewBuilder
+    private func tabLabelContent(_ tab: PopoverTab, weight: Font.Weight) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: tab.systemImage)
+                .font(.system(size: 10, weight: weight))
+            Text(tab.title)
+                .font(.system(size: 11, weight: weight, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+    }
+
     private func tabSelectorButton(_ tab: PopoverTab, isDark: Bool) -> some View {
         let isSelected = appState.selectedTab == tab
         let weight: Font.Weight = isSelected ? .semibold : .medium
@@ -271,17 +298,17 @@ struct PopoverRootView: View {
                 appState.selectedTab = tab
             }
         } label: {
-            HStack(spacing: 3) {
-                Image(systemName: tab.systemImage)
-                    .font(.system(size: 10, weight: weight))
-                Text(tab.title)
-                    .font(.system(size: 11, weight: weight, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+            ZStack {
+                // Constant semibold footprint so tab widths never jitter during selection animation.
+                tabLabelContent(tab, weight: .semibold)
+                    .hidden()
+                    .accessibilityHidden(true)
+
+                tabLabelContent(tab, weight: weight)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
-            .padding(.horizontal, 3)
+            .padding(.horizontal, 4)
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 8.5, style: .continuous)
@@ -776,6 +803,69 @@ private struct DeprecatedWarningsDetailView: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 2)
                 .padding(.bottom, 12)
+            }
+        }
+    }
+}
+
+// MARK: - Proportional Tab Bar Layout
+
+private struct ProportionalTabBarLayout: Layout {
+    var spacing: CGFloat = 2
+
+    func sizeThatFits(
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        var totalIntrinsicWidth: CGFloat = 0
+        var maxHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            totalIntrinsicWidth += size.width
+            if size.height > maxHeight {
+                maxHeight = size.height
+            }
+        }
+        totalIntrinsicWidth += spacing * CGFloat(max(0, subviews.count - 1))
+        return CGSize(width: proposal.width ?? totalIntrinsicWidth, height: maxHeight)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect,
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) {
+        guard !subviews.isEmpty else { return }
+        let intrinsicWidths = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let totalSpacing = spacing * CGFloat(max(0, subviews.count - 1))
+        let availableForTabs = max(0, bounds.width - totalSpacing)
+        let totalIntrinsic = intrinsicWidths.reduce(0, +)
+
+        var x = bounds.minX
+        if availableForTabs >= totalIntrinsic {
+            let extraPerTab = (availableForTabs - totalIntrinsic) / CGFloat(subviews.count)
+            for (index, subview) in subviews.enumerated() {
+                let width = intrinsicWidths[index] + extraPerTab
+                subview.place(
+                    at: CGPoint(x: x, y: bounds.midY),
+                    anchor: .leading,
+                    proposal: ProposedViewSize(width: width, height: bounds.height)
+                )
+                x += width + spacing
+            }
+        } else {
+            let scale = availableForTabs / max(1, totalIntrinsic)
+            for (index, subview) in subviews.enumerated() {
+                let width = intrinsicWidths[index] * scale
+                subview.place(
+                    at: CGPoint(x: x, y: bounds.midY),
+                    anchor: .leading,
+                    proposal: ProposedViewSize(width: width, height: bounds.height)
+                )
+                x += width + spacing
             }
         }
     }

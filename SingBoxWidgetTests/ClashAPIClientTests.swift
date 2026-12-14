@@ -356,6 +356,15 @@ final class ClashAPIClientTests: XCTestCase {
         XCTAssertEqual(closedEv.id, "c2")
         XCTAssertEqual(closedEv.closedAt, 1_797_242_404_000)
     }
+
+    @MainActor
+    func testLanguageAdaptivePanelWidthAndProportionalSizing() {
+        XCTAssertEqual(PopoverRootView.panelWidth(for: .zhHans), 424)
+        XCTAssertEqual(PopoverRootView.panelWidth(for: .english), 464)
+        XCTAssertEqual(PopoverRootView.panelHeight, 564)
+        XCTAssertEqual(PopoverRootView.panelSize(for: .zhHans), NSSize(width: 424, height: 564))
+        XCTAssertEqual(PopoverRootView.panelSize(for: .english), NSSize(width: 464, height: 564))
+    }
 }
 
 // MARK: - Localhost Mock Clash API Server (REST + RFC 6455 WebSocket)

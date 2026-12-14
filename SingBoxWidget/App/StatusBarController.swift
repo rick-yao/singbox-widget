@@ -38,7 +38,10 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private static let logger = Logger(subsystem: "com.rick.singbox-widget", category: "StatusBar")
     private static let itemSize = NSSize(width: 74, height: 22)
     private static let compactItemSize = NSSize(width: 24, height: 22)
-    private static let panelSize = NSSize(width: 424, height: 564)
+
+    private var currentPanelSize: NSSize {
+        PopoverRootView.panelSize(for: appState.resolvedLanguage)
+    }
 
     private struct MenuBarSnapshot: Equatable {
         let indicator: MenuBarStatusIndicator
@@ -125,11 +128,16 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private func ensurePanel() -> MenuBarPanel {
         panelTeardownWorkItem?.cancel()
         panelTeardownWorkItem = nil
+        let targetSize = currentPanelSize
         if let existing = panel {
+            if existing.frame.size != targetSize {
+                existing.contentView?.frame = NSRect(origin: .zero, size: targetSize)
+                existing.setContentSize(targetSize)
+            }
             return existing
         }
 
-        let newPanel = MenuBarPanel(contentRect: NSRect(origin: .zero, size: Self.panelSize))
+        let newPanel = MenuBarPanel(contentRect: NSRect(origin: .zero, size: targetSize))
         let rootView = PopoverRootView(
             appState: appState,
             onOpenSettings: { [weak self] in
@@ -140,13 +148,13 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             }
         )
         let hostingView = FirstMouseHostingView(rootView: rootView)
-        hostingView.frame = NSRect(origin: .zero, size: Self.panelSize)
+        hostingView.frame = NSRect(origin: .zero, size: targetSize)
         hostingView.wantsLayer = true
         hostingView.layer?.cornerRadius = 18
         hostingView.layer?.cornerCurve = .continuous
         hostingView.layer?.masksToBounds = true
         newPanel.contentView = hostingView
-        newPanel.setContentSize(Self.panelSize)
+        newPanel.setContentSize(targetSize)
         newPanel.delegate = self
         self.panel = newPanel
         return newPanel
@@ -192,6 +200,14 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             )
         }
         settingsWindow?.title = L("SingBox Widget 设置", "SingBox Widget Settings")
+
+        if let panel, panel.frame.size != currentPanelSize {
+            if isPanelShown {
+                positionPanelBelowStatusItem(panel)
+            } else {
+                teardownPanel()
+            }
+        }
 
         let snapshot = MenuBarSnapshot(
             indicator: indicator,
@@ -296,7 +312,8 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     }
 
     private func positionPanelBelowStatusItem(_ panel: MenuBarPanel) {
-        let size = Self.panelSize
+        let size = currentPanelSize
+        panel.contentView?.frame = NSRect(origin: .zero, size: size)
         let margin: CGFloat = 8
         let gap: CGFloat = 6
 
