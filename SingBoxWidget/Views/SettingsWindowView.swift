@@ -181,6 +181,7 @@ private struct ServersSettingsView: View {
     @State private var editName: String = ""
     @State private var editURL: String = ""
     @State private var editSecret: String = ""
+    @State private var editAPIMode: ServerAPIMode = .auto
     @State private var editAllowInsecureTLS: Bool = false
     @State private var showSecret: Bool = false
     @State private var secretJustPasted: Bool = false
@@ -302,12 +303,17 @@ private struct ServersSettingsView: View {
                             ForEach(appState.servers) { server in
                                 let isSelected = !isCreatingNew && selectedServerId == server.id
                                 let isActive = server.id == appState.activeServerId
+                                let protocolBadge: String? = (
+                                    (isActive && appState.activeResolvedAPIMode == .clash)
+                                    || (!isActive && server.apiMode == .clash)
+                                ) ? "Clash" : nil
 
                                 SettingsServerRowCard(
                                     server: server,
                                     isSelected: isSelected,
                                     isActive: isActive,
                                     activeColor: appState.menuBarIndicator.color,
+                                    protocolBadge: protocolBadge,
                                     onSelect: {
                                         withAnimation(.snappy(duration: 0.2)) {
                                             selectForEditing(server.id)
@@ -570,6 +576,8 @@ private struct ServersSettingsView: View {
                 // Card 1: Connection Credentials
                 CardContainer(padding: 15, cornerRadius: 15) {
                     VStack(alignment: .leading, spacing: 13) {
+                        apiModeSelector(isDark: isDark)
+
                         modernInputField(
                             title: L("实例名称", "Server Name"),
                             tag: L("选填", "Optional"),
@@ -799,6 +807,63 @@ private struct ServersSettingsView: View {
         }
     }
 
+    private func apiModeSelector(isDark: Bool) -> some View {
+        let trackFill: Color = isDark ? Color.black.opacity(0.28) : Color.black.opacity(0.05)
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(L("接口模式", "API Mode"))
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                PillBadge(
+                    text: L("支持 sing-box / Clash", "sing-box & Clash"),
+                    tint: .secondary
+                )
+            }
+
+            HStack(spacing: 3) {
+                ForEach(ServerAPIMode.allCases) { mode in
+                    apiModeOptionButton(mode, isDark: isDark)
+                }
+            }
+            .padding(3)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(trackFill))
+        }
+    }
+
+    private func apiModeOptionButton(_ mode: ServerAPIMode, isDark: Bool) -> some View {
+        let isSelected = editAPIMode == mode
+        let weight: Font.Weight = isSelected ? .semibold : .medium
+        let pillFill: Color = isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.92)
+        let pillStroke: Color = Color.white.opacity(isDark ? 0.20 : 0.85)
+        let pillShadow: Color = Color.black.opacity(isDark ? 0.22 : 0.07)
+
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) {
+                editAPIMode = mode
+            }
+        } label: {
+            Text(mode.displayTitle)
+                .font(.system(size: 11.5, weight: weight, design: .rounded))
+                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 5.5)
+                .background {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                            .fill(pillFill)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                    .strokeBorder(pillStroke, lineWidth: 0.5)
+                            )
+                            .shadow(color: pillShadow, radius: 2.5, x: 0, y: 1)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private func modernInputField<Content: View>(
         title: String,
         tag: String,
@@ -923,6 +988,7 @@ private struct ServersSettingsView: View {
         editName = ""
         editURL = ""
         editSecret = ""
+        editAPIMode = .auto
         editAllowInsecureTLS = false
         showSecret = false
         secretJustPasted = false
@@ -940,6 +1006,7 @@ private struct ServersSettingsView: View {
         editName = ""
         editURL = ""
         editSecret = ""
+        editAPIMode = .auto
         editAllowInsecureTLS = false
         showSecret = false
         secretJustPasted = false
@@ -965,6 +1032,7 @@ private struct ServersSettingsView: View {
         editName = server.name
         editURL = server.url
         editSecret = server.secret
+        editAPIMode = server.apiMode
         editAllowInsecureTLS = server.allowInsecureTLS
         showSecret = false
     }
@@ -977,7 +1045,8 @@ private struct ServersSettingsView: View {
             name: editName.trimmingCharacters(in: .whitespacesAndNewlines),
             url: normalizedEditURL,
             secret: editSecret,
-            allowInsecureTLS: editAllowInsecureTLS
+            allowInsecureTLS: editAllowInsecureTLS,
+            apiMode: editAPIMode
         )
         let wasCreating = isCreatingNew
         appState.upsertServer(config, makeActiveIfFirst: true)
@@ -1009,17 +1078,18 @@ private struct ServersSettingsView: View {
             name: editName,
             url: normalizedEditURL,
             secret: editSecret,
-            allowInsecureTLS: editAllowInsecureTLS
+            allowInsecureTLS: editAllowInsecureTLS,
+            apiMode: editAPIMode
         )
         testState = .testing
         testTask = Task {
             do {
-                let (version, status) = try await DaemonClient.testConnection(server: probe, timeoutSeconds: 8)
+                let (resolvedMode, version, status) = try await BackendDetector.testConnection(server: probe, timeoutSeconds: 8)
                 guard !Task.isCancelled else { return }
-                let verLabel = version.version.isEmpty ? "" : "sing-box \(version.version) · "
+                let verLabel = version.version.isEmpty ? "" : "v\(version.version) · "
                 testState = .success(L(
-                    "连接成功（\(verLabel)服务状态：\(status.status.displayTitle)）",
-                    "Connected (\(verLabel)Status: \(status.status.displayTitle))"
+                    "连接成功（\(resolvedMode.displayTitle) · \(verLabel)状态：\(status.status.displayTitle)）",
+                    "Connected (\(resolvedMode.displayTitle) · \(verLabel)Status: \(status.status.displayTitle))"
                 ))
             } catch {
                 guard !Task.isCancelled else { return }
@@ -1070,6 +1140,7 @@ private struct SettingsServerRowCard: View {
     let isSelected: Bool
     let isActive: Bool
     let activeColor: Color
+    let protocolBadge: String?
     let onSelect: () -> Void
     let onSetActive: () -> Void
     let onDelete: () -> Void
@@ -1097,6 +1168,9 @@ private struct SettingsServerRowCard: View {
 
                         if isActive {
                             PillBadge(text: L("当前", "Active"), tint: activeColor)
+                        }
+                        if let protocolBadge {
+                            PillBadge(text: protocolBadge, tint: .cyan)
                         }
                     }
 

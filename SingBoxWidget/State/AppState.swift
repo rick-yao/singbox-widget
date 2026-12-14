@@ -90,6 +90,7 @@ public final class AppState {
     public private(set) var isPopoverVisible: Bool = false
 
     // MARK: - Active Server Runtime State
+    public private(set) var activeResolvedAPIMode: ResolvedAPIMode = .singbox
     public private(set) var connectionPhase: ConnectionPhase = .noServer
     public private(set) var serverVersion: DaemonVersion?
     public private(set) var serviceStatus: ServiceStatusMessage?
@@ -212,8 +213,19 @@ public final class AppState {
         logLevelFilter.logLevel ?? defaultLogLevel ?? .info
     }
 
+    public var availableTabs: [PopoverTab] {
+        switch activeResolvedAPIMode {
+        case .singbox:
+            return PopoverTab.allCases
+        case .clash:
+            return [.overview, .groups, .connections, .logs]
+        }
+    }
+
     public var visibleDeprecatedWarnings: [DaemonDeprecatedWarning] {
-        guard !disableDeprecatedWarnings, !deprecatedWarningsDismissedInSession else {
+        guard activeResolvedAPIMode.supportsDeprecatedWarnings,
+              !disableDeprecatedWarnings,
+              !deprecatedWarningsDismissedInSession else {
             return []
         }
         return deprecatedWarnings
@@ -224,9 +236,11 @@ public final class AppState {
     // MARK: - Internals
     private let store: ServerStore
     private let defaults: UserDefaults
-    private var client: DaemonClient?
+    private var client: (any BackendTransport)?
     private var generation: UInt64 = 0
     private var logSequence: UInt64 = 0
+    private var statusIncludesOverviewMetrics: Bool = false
+    private var resolvedAutoModeCache: [String: ResolvedAPIMode] = [:]
 
     private var serviceStatusTask: Task<Void, Never>?
     private var statusTask: Task<Void, Never>?
@@ -348,9 +362,11 @@ public final class AppState {
             name: server.name.trimmingCharacters(in: .whitespacesAndNewlines),
             url: server.url,
             secret: server.secret,
-            allowInsecureTLS: server.allowInsecureTLS
+            allowInsecureTLS: server.allowInsecureTLS,
+            apiMode: server.apiMode
         )
         let isEditingActive = (activeServerId == normalized.id)
+        clearAutoModeCache(forServerId: normalized.id)
         if let index = servers.firstIndex(where: { $0.id == normalized.id }) {
             servers[index] = normalized
         } else {
@@ -369,6 +385,7 @@ public final class AppState {
 
     public func deleteServer(id: String) {
         let wasActive = (activeServerId == id)
+        clearAutoModeCache(forServerId: id)
         servers.removeAll { $0.id == id }
         if wasActive {
             activeServerId = servers.first?.id
@@ -400,6 +417,7 @@ public final class AppState {
         )
         servers = merged.servers
         activeServerId = merged.activeId
+        resolvedAutoModeCache.removeAll()
         persistServers()
         if hadActive != activeServer {
             connectActiveServer()
@@ -454,6 +472,15 @@ public final class AppState {
         guard logLevelFilter != preference else { return }
         logLevelFilter = preference
         defaults.set(preference.rawValue, forKey: Self.logLevelFilterKey)
+        if activeResolvedAPIMode == .clash,
+           selectedTab == .logs,
+           isPopoverVisible,
+           isServiceStarted,
+           let client {
+            logsTask?.cancel()
+            logsTask = nil
+            startLogsLoop(client: client, gen: generation)
+        }
     }
 
     public func setLogWrapLines(_ wrap: Bool) {
@@ -704,6 +731,13 @@ public final class AppState {
     }
 
     // MARK: - Connection Lifecycle
+    private func applyResolvedAPIMode(_ mode: ResolvedAPIMode) {
+        activeResolvedAPIMode = mode
+        if !availableTabs.contains(selectedTab) {
+            selectedTab = .overview
+        }
+    }
+
     private func connectActiveServer() {
         stopAllTasks()
         client?.invalidate()
@@ -714,36 +748,120 @@ public final class AppState {
         resetRuntimeState()
 
         guard let server = activeServer else {
+            applyResolvedAPIMode(.singbox)
             connectionPhase = .noServer
             notifyMenuBar()
             return
         }
 
         connectionPhase = .connecting
-        let newClient = DaemonClient(server: server, language: "zh-CN")
-        self.client = newClient
+        applyResolvedAPIMode(server.apiMode == .clash ? .clash : .singbox)
         notifyMenuBar()
 
-        startServiceStatusLoop(client: newClient, gen: currentGen)
+        switch server.apiMode {
+        case .singbox:
+            let newClient = DaemonClient(server: server, language: "zh-CN")
+            self.client = newClient
+            startConnectedLoops(client: newClient, gen: currentGen)
+        case .clash:
+            let newClient = ClashAPIClient(server: server)
+            self.client = newClient
+            startConnectedLoops(client: newClient, gen: currentGen)
+        case .auto:
+            startAutoDetectAndConnect(server: server, gen: currentGen)
+        }
+    }
+
+    private func startConnectedLoops(client: any BackendTransport, gen: UInt64) {
+        startServiceStatusLoop(client: client, gen: gen)
         updateStatusStream()
-        startClashModeLoop(client: newClient, gen: currentGen)
+        startClashModeLoop(client: client, gen: gen)
         updateOnDemandStreams()
+    }
+
+    private static func autoCacheKey(for server: ServerConfig) -> String {
+        "\(server.id)|\(server.url)"
+    }
+
+    private func clearAutoModeCache(forServerId id: String) {
+        let prefix = "\(id)|"
+        resolvedAutoModeCache = resolvedAutoModeCache.filter { !$0.key.hasPrefix(prefix) }
+    }
+
+    private func startAutoDetectAndConnect(server: ServerConfig, gen: UInt64) {
+        serviceStatusTask?.cancel()
+        let cacheKey = Self.autoCacheKey(for: server)
+        serviceStatusTask = Task { [weak self] in
+            var attempt = 0
+            while !Task.isCancelled {
+                let preferredMode = self?.resolvedAutoModeCache[cacheKey]
+                do {
+                    let resolved = try await BackendDetector.resolveClient(
+                        for: server,
+                        language: "zh-CN",
+                        timeoutSeconds: 8,
+                        preferredMode: preferredMode
+                    )
+                    guard let self, self.generation == gen else {
+                        resolved.client.invalidate()
+                        return
+                    }
+                    self.resolvedAutoModeCache[cacheKey] = resolved.client.resolvedMode
+                    self.client = resolved.client
+                    self.serverVersion = resolved.version
+                    self.applyResolvedAPIMode(resolved.client.resolvedMode)
+                    self.connectionPhase = .connected
+                    self.serviceStatus = resolved.initialStatus
+                    self.notifyMenuBar()
+
+                    if resolved.initialStatus.status == .started {
+                        self.updateStatusStream()
+                        self.updateOnDemandStreams()
+                        self.startClashModeLoop(client: resolved.client, gen: gen)
+                        if resolved.client.resolvedMode.supportsDeprecatedWarnings {
+                            self.fetchDeprecatedWarningsOnce(client: resolved.client, gen: gen)
+                        }
+                    }
+                    self.startServiceStatusLoop(client: resolved.client, gen: gen)
+                    return
+                } catch {
+                    if Task.isCancelled { return }
+                    guard let self, self.generation == gen else { return }
+                    let (msg, terminal) = Self.describeError(error)
+                    self.connectionPhase = .error(message: msg, isTerminal: terminal)
+                    self.status = nil
+                    self.stopOnDemandStreams(releaseData: true)
+                    self.notifyMenuBar()
+                    if terminal {
+                        return
+                    }
+                }
+                attempt += 1
+                let delaySec = min(attempt, 5)
+                try? await Task.sleep(nanoseconds: UInt64(delaySec) * 1_000_000_000)
+            }
+        }
     }
 
     private func updateStatusStream() {
         guard let client else {
             statusTask?.cancel()
             statusTask = nil
+            statusIncludesOverviewMetrics = false
             return
         }
         let needsStatus = isPopoverVisible || !hideMenuBarSpeed
+        let wantOverview = isPopoverVisible
         if needsStatus {
-            if statusTask == nil {
-                startStatusLoop(client: client, gen: generation)
+            let needsModeRestart = (client.resolvedMode == .clash && statusIncludesOverviewMetrics != wantOverview)
+            if statusTask == nil || needsModeRestart {
+                statusIncludesOverviewMetrics = wantOverview
+                startStatusLoop(client: client, gen: generation, includeOverviewMetrics: wantOverview)
             }
         } else {
             statusTask?.cancel()
             statusTask = nil
+            statusIncludesOverviewMetrics = false
             status = nil
             uplinkHistory.removeAll(keepingCapacity: false)
             downlinkHistory.removeAll(keepingCapacity: false)
@@ -793,6 +911,7 @@ public final class AppState {
         serviceStatusTask = nil
         statusTask?.cancel()
         statusTask = nil
+        statusIncludesOverviewMetrics = false
         clashModeTask?.cancel()
         clashModeTask = nil
         versionTask?.cancel()
@@ -900,7 +1019,7 @@ public final class AppState {
             freedHeavyData = true
         }
 
-        if selectedTab == .tools {
+        if selectedTab == .tools && activeResolvedAPIMode.supportsTools {
             if outboundsTask == nil {
                 startOutboundsLoop(client: client, gen: currentGen)
             }
@@ -911,7 +1030,7 @@ public final class AppState {
             freedHeavyData = true
         }
 
-        if selectedTab == .tailscale {
+        if selectedTab == .tailscale && activeResolvedAPIMode.supportsTailscale {
             if tailscaleTask == nil {
                 startTailscaleLoop(client: client, gen: currentGen)
             }
@@ -928,7 +1047,7 @@ public final class AppState {
     }
 
     // MARK: - Stream Loops
-    private func startServiceStatusLoop(client: DaemonClient, gen: UInt64) {
+    private func startServiceStatusLoop(client: any BackendTransport, gen: UInt64) {
         serviceStatusTask?.cancel()
         serviceStatusTask = Task { [weak self] in
             var attempt = 0
@@ -948,7 +1067,9 @@ public final class AppState {
                             self.updateStatusStream()
                             self.updateOnDemandStreams()
                             self.restartClashModeIfNeeded(client: client, gen: gen)
-                            self.fetchDeprecatedWarningsOnce(client: client, gen: gen)
+                            if client.resolvedMode.supportsDeprecatedWarnings {
+                                self.fetchDeprecatedWarningsOnce(client: client, gen: gen)
+                            }
                         } else if message.status != .started && wasStarted {
                             self.stopOnDemandStreams(releaseData: true)
                             self.status = nil
@@ -977,7 +1098,7 @@ public final class AppState {
         }
     }
 
-    private func fetchServerVersionOnce(client: DaemonClient, gen: UInt64) {
+    private func fetchServerVersionOnce(client: any BackendTransport, gen: UInt64) {
         guard serverVersion == nil else { return }
         versionTask?.cancel()
         versionTask = Task { [weak self] in
@@ -988,7 +1109,8 @@ public final class AppState {
         }
     }
 
-    private func fetchDeprecatedWarningsOnce(client: DaemonClient, gen: UInt64) {
+    private func fetchDeprecatedWarningsOnce(client: any BackendTransport, gen: UInt64) {
+        guard client.resolvedMode.supportsDeprecatedWarnings else { return }
         warningsTask?.cancel()
         warningsTask = Task { [weak self] in
             if let warnings = try? await client.getDeprecatedWarnings(timeout: 10) {
@@ -998,13 +1120,17 @@ public final class AppState {
         }
     }
 
-    private func startStatusLoop(client: DaemonClient, gen: UInt64) {
+    private func startStatusLoop(
+        client: any BackendTransport,
+        gen: UInt64,
+        includeOverviewMetrics: Bool
+    ) {
         statusTask?.cancel()
         statusTask = Task { [weak self] in
             var attempt = 0
             while !Task.isCancelled {
                 do {
-                    for try await message in client.subscribeStatus() {
+                    for try await message in client.subscribeStatus(includeOverviewMetrics: includeOverviewMetrics) {
                         guard let self, self.generation == gen else { return }
                         attempt = 0
                         self.status = message
@@ -1024,7 +1150,7 @@ public final class AppState {
         }
     }
 
-    private func startClashModeLoop(client: DaemonClient, gen: UInt64) {
+    private func startClashModeLoop(client: any BackendTransport, gen: UInt64) {
         clashModeTask?.cancel()
         clashModeTask = Task { [weak self] in
             var attempt = 0
@@ -1057,13 +1183,13 @@ public final class AppState {
         }
     }
 
-    private func restartClashModeIfNeeded(client: DaemonClient, gen: UInt64) {
+    private func restartClashModeIfNeeded(client: any BackendTransport, gen: UInt64) {
         if clashModeList.isEmpty {
             startClashModeLoop(client: client, gen: gen)
         }
     }
 
-    private func startGroupsLoop(client: DaemonClient, gen: UInt64) {
+    private func startGroupsLoop(client: any BackendTransport, gen: UInt64) {
         groupsTask?.cancel()
         groupsTask = Task { [weak self] in
             var attempt = 0
@@ -1101,7 +1227,7 @@ public final class AppState {
         }
     }
 
-    private func startConnectionsLoop(client: DaemonClient, gen: UInt64) {
+    private func startConnectionsLoop(client: any BackendTransport, gen: UInt64) {
         connectionsTask?.cancel()
         connectionsTask = Task { [weak self] in
             var attempt = 0
@@ -1140,7 +1266,7 @@ public final class AppState {
         }
     }
 
-    private func startTailscaleLoop(client: DaemonClient, gen: UInt64) {
+    private func startTailscaleLoop(client: any BackendTransport, gen: UInt64) {
         tailscaleTask?.cancel()
         tailscaleTask = Task { [weak self] in
             var attempt = 0
@@ -1179,8 +1305,9 @@ public final class AppState {
         }
     }
 
-    private func startLogsLoop(client: DaemonClient, gen: UInt64) {
+    private func startLogsLoop(client: any BackendTransport, gen: UInt64) {
         logsTask?.cancel()
+        let requestedLevel = self.logLevelFilter.logLevel
         logsTask = Task { [weak self] in
             var attempt = 0
             while !Task.isCancelled {
@@ -1192,7 +1319,7 @@ public final class AppState {
                         guard let self, self.generation == gen else { return }
                         self.defaultLogLevel = level
                     }
-                    for try await batch in client.subscribeLog() {
+                    for try await batch in client.subscribeLog(level: requestedLevel) {
                         guard let self, self.generation == gen else { return }
                         attempt = 0
                         if batch.reset {
@@ -1233,7 +1360,7 @@ public final class AppState {
         logEntries = next
     }
 
-    private func startOutboundsLoop(client: DaemonClient, gen: UInt64) {
+    private func startOutboundsLoop(client: any BackendTransport, gen: UInt64) {
         outboundsTask?.cancel()
         outboundsTask = Task { [weak self] in
             var attempt = 0

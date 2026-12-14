@@ -102,7 +102,8 @@ public final class ServerStore: Sendable {
                     name: server.name,
                     url: server.url,
                     secret: server.secret,
-                    allowInsecureTLS: server.allowInsecureTLS
+                    allowInsecureTLS: server.allowInsecureTLS,
+                    apiMode: server.apiMode
                 )
             } else {
                 result.append(server)

@@ -97,7 +97,12 @@ struct LogsTabView: View {
                         frozenEntries = nil
                         appState.clearLogs()
                     } label: {
-                        Label(L("清空后端日志", "Clear Server Logs"), systemImage: "trash")
+                        Label(
+                            appState.activeResolvedAPIMode.supportsServerLogClear
+                                ? L("清空后端日志", "Clear Server Logs")
+                                : L("清空当前日志", "Clear Logs"),
+                            systemImage: "trash"
+                        )
                     }
                 } label: {
                     Image(systemName: copiedFeedback ? "checkmark" : "ellipsis")

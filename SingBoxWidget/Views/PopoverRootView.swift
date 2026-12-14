@@ -244,7 +244,7 @@ struct PopoverRootView: View {
         let barStroke: Color = isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05)
 
         return HStack(spacing: 2) {
-            ForEach(PopoverTab.allCases) { tab in
+            ForEach(appState.availableTabs) { tab in
                 tabSelectorButton(tab, isDark: isDark)
             }
         }

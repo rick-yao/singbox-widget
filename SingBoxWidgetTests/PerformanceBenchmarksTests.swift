@@ -55,6 +55,63 @@ final class PerformanceBenchmarksTests: XCTestCase {
         }
     }
 
+    private func makeClashConnectionsJSON(count: Int, movingCount: Int, tick: Int) -> Data {
+        var json = String()
+        json.reserveCapacity(count * 380)
+        json.append("{\"uploadTotal\":\(Int64(tick + 1) * 1_000_000),\"downloadTotal\":\(Int64(tick + 1) * 8_000_000),\"connections\":[")
+        for i in 0..<count {
+            if i > 0 { json.append(",") }
+            let isMoving = i < movingCount
+            let up = Int64(i * 4096) + (isMoving ? Int64(tick * 2048) : 0)
+            let down = Int64(i * 16384) + (isMoving ? Int64(tick * 16384) : 0)
+            let net = (i % 5 == 0) ? "udp" : "tcp"
+            let host = (i % 3 == 0) ? "api.github.com" : "cdn-\(i).example.com"
+            let node = (i % 2 == 0) ? "HK-IEPL-01" : "JP-BGP-02"
+            json.append(
+                """
+                {"id":"conn-\(i)","metadata":{"network":"\(net)","type":"Mixed","sourceIP":"127.0.0.1","destinationIP":"140.82.114.\(i % 250)","sourcePort":"\(40000 + i)","destinationPort":"443","host":"\(host)","process":"Google Chrome","processPath":"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome","inboundName":"mixed-in","inboundUser":"","uid":501},"upload":\(up),"download":\(down),"start":"2026-12-14T10:00:\(String(format: "%02d", i % 60)).123456789+08:00","chains":["\(node)","Proxy"],"rule":"RuleSet","rulePayload":"geosite-geolocation-!cn"}
+                """
+            )
+        }
+        json.append("]}")
+        return Data(json.utf8)
+    }
+
+    private func makeClashProxiesJSON(groupCount: Int, nodeCount: Int) -> Data {
+        var json = String()
+        json.reserveCapacity(nodeCount * 260 + groupCount * 300)
+        json.append("{\"proxies\":{")
+
+        let groupNames = (0..<(groupCount - 1)).map { "Group-\($0)" }
+        let nodeNames = (0..<nodeCount).map { "Node-\(String(format: "%03d", $0))" }
+        let allGroupsJSON = (groupNames + ["DIRECT"]).map { "\"\($0)\"" }.joined(separator: ",")
+        json.append("\"GLOBAL\":{\"name\":\"GLOBAL\",\"type\":\"Selector\",\"now\":\"Group-0\",\"all\":[\(allGroupsJSON)]}")
+
+        let nodesPerGroup = max(1, nodeCount / max(1, groupNames.count))
+        for (idx, groupName) in groupNames.enumerated() {
+            let start = (idx * nodesPerGroup) % nodeCount
+            var slice: [String] = []
+            slice.reserveCapacity(min(30, nodeCount))
+            for offset in 0..<min(30, nodeCount) {
+                slice.append("\"\(nodeNames[(start + offset) % nodeCount])\"")
+            }
+            let type = (idx % 2 == 0) ? "Selector" : "URLTest"
+            json.append(",\"\(groupName)\":{\"name\":\"\(groupName)\",\"type\":\"\(type)\",\"now\":\"\(nodeNames[start])\",\"all\":[\(slice.joined(separator: ","))]}")
+        }
+
+        for (i, nodeName) in nodeNames.enumerated() {
+            let delay = 20 + (i % 180)
+            json.append(
+                """
+                ,"\(nodeName)":{"name":"\(nodeName)","type":"VLESS","history":[{"time":"2026-12-14T09:50:00.111222333Z","delay":\(delay + 10)},{"time":"2026-12-14T09:55:00.444555666Z","delay":\(delay + 5)},{"time":"2026-12-14T10:00:00.789123456+08:00","delay":\(delay)}]}
+                """
+            )
+        }
+
+        json.append(",\"DIRECT\":{\"name\":\"DIRECT\",\"type\":\"Direct\",\"history\":[]}}}")
+        return Data(json.utf8)
+    }
+
     private func measureMs(_ label: String, block: () throws -> Void) rethrows -> Double {
         let start = CFAbsoluteTimeGetCurrent()
         try block()
@@ -190,5 +247,63 @@ final class PerformanceBenchmarksTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(relLen, 0)
+
+        // 6. Clash API hot paths
+        let clashInitPayload = makeClashConnectionsJSON(count: 300, movingCount: 15, tick: 0)
+        var clashInitEvents = 0
+        _ = try measureMs("6a. Clash /connections init 300 x 100") {
+            let decoder = JSONDecoder()
+            for _ in 0..<100 {
+                var diff = ClashConnectionDiffState()
+                let res = try diff.decodeAndApply(jsonData: clashInitPayload, decoder: decoder, nowMs: 1_797_242_400_000)
+                clashInitEvents += res.batch.events.count
+            }
+        }
+        XCTAssertEqual(clashInitEvents, 30_000)
+
+        let clashDiffTicks: [Data] = (1...200).map { tick in
+            makeClashConnectionsJSON(count: 300, movingCount: 15, tick: tick)
+        }
+        var warmDiff = ClashConnectionDiffState()
+        let warmDecoder = JSONDecoder()
+        _ = try warmDiff.decodeAndApply(jsonData: clashInitPayload, decoder: warmDecoder, nowMs: 1_797_242_400_000)
+        var clashDiffEvents = 0
+        _ = try measureMs("6b. Clash /connections diff 300 x 200") {
+            for (idx, tickData) in clashDiffTicks.enumerated() {
+                let res = try warmDiff.decodeAndApply(
+                    jsonData: tickData,
+                    decoder: warmDecoder,
+                    nowMs: 1_797_242_400_000 + Int64(idx + 1) * 1000
+                )
+                clashDiffEvents += res.batch.events.count
+            }
+        }
+        XCTAssertEqual(clashDiffEvents, 15 * 200)
+
+        let isoSamples = [
+            "2026-12-14T10:00:00.123456789Z",
+            "2026-12-14T18:00:00.987654321+08:00",
+            "2026-12-14T05:30:00.05-04:30",
+            "0001-01-01T00:00:00Z",
+        ]
+        var isoSum: Int64 = 0
+        _ = measureMs("6c. ISO8601 Go nanosec parse x 50k") {
+            for i in 0..<50_000 {
+                isoSum &+= ClashAPIClient.parseISO8601Milliseconds(isoSamples[i & 3])
+            }
+        }
+        XCTAssertGreaterThan(isoSum, 0)
+
+        let clashProxiesPayload = makeClashProxiesJSON(groupCount: 10, nodeCount: 200)
+        var totalGroupsMapped = 0
+        _ = try measureMs("6d. Clash /proxies 10g/200n x 200") {
+            let decoder = JSONDecoder()
+            for _ in 0..<200 {
+                let dto = try decoder.decode(ClashProxiesResponseDTO.self, from: clashProxiesPayload)
+                let mapped = ClashAPIClient.mapProxiesToGroups(dto.proxies)
+                totalGroupsMapped += mapped.groups.count
+            }
+        }
+        XCTAssertEqual(totalGroupsMapped, 2000)
     }
 }

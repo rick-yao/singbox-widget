@@ -1,10 +1,11 @@
 import Foundation
 
-public final class DaemonClient: Sendable {
+public final class DaemonClient: BackendTransport, Sendable {
     public static let serviceName = "daemon.StartedService"
     public static let subscriptionIntervalNanoseconds: Int64 = 1_000_000_000
 
     public let server: ServerConfig
+    public var resolvedMode: ResolvedAPIMode { .singbox }
     private let transport: GRPCWebClient
 
     public init(server: ServerConfig, language: String = "zh-CN") {
@@ -170,9 +171,11 @@ public final class DaemonClient: Sendable {
     }
 
     public func subscribeStatus(
-        intervalNanoseconds: Int64 = subscriptionIntervalNanoseconds
+        intervalNanoseconds: Int64 = subscriptionIntervalNanoseconds,
+        includeOverviewMetrics: Bool = true
     ) -> AsyncThrowingStream<DaemonStatus, Error> {
-        transport.serverStream(
+        _ = includeOverviewMetrics
+        return transport.serverStream(
             service: Self.serviceName,
             method: "SubscribeStatus",
             requestPayload: StartedServiceCodec.encodeSubscribeStatusRequest(
@@ -244,6 +247,10 @@ public final class DaemonClient: Sendable {
             requestPayload: StartedServiceCodec.encodeEmpty(),
             decode: StartedServiceCodec.decodeLogBatch
         )
+    }
+
+    public func subscribeLog(level: DaemonLogLevel?) -> AsyncThrowingStream<DaemonLogBatch, Error> {
+        subscribeLog()
     }
 
     public func subscribeOutbounds() -> AsyncThrowingStream<[OutboundGroupItem], Error> {

@@ -185,7 +185,16 @@ struct OverviewTabView: View {
     // MARK: - 2x2 Bento System Telemetry
 
     private var telemetryBentoGrid: some View {
-        LazyVGrid(
+        let detailed = appState.activeResolvedAPIMode.supportsDetailedRuntimeMetrics
+        let memoryValue: String = {
+            guard let status = appState.status else { return "--" }
+            if !detailed && status.memory == 0 {
+                return "--"
+            }
+            return SingBoxFormatters.formatMemoryBytes(status.memory)
+        }()
+
+        return LazyVGrid(
             columns: [
                 GridItem(.flexible(), spacing: 10),
                 GridItem(.flexible(), spacing: 10),
@@ -196,26 +205,35 @@ struct OverviewTabView: View {
                 icon: "memorychip",
                 tint: .purple,
                 label: L("内存占用", "Memory"),
-                value: appState.status.map { SingBoxFormatters.formatMemoryBytes($0.memory) } ?? "--"
+                value: memoryValue
             )
-            telemetryTile(
-                icon: "bolt.horizontal.fill",
-                tint: .orange,
-                label: L("活跃协程", "Goroutines"),
-                value: appState.status.map { "\($0.goroutines)" } ?? "--"
-            )
-            telemetryTile(
-                icon: "arrow.down.circle",
-                tint: .cyan,
-                label: L("入站连接", "Inbound"),
-                value: appState.status.map { "\($0.connectionsIn)" } ?? "--"
-            )
-            telemetryTile(
-                icon: "arrow.up.circle",
-                tint: .indigo,
-                label: L("出站连接", "Outbound"),
-                value: appState.status.map { "\($0.connectionsOut)" } ?? "--"
-            )
+            if detailed {
+                telemetryTile(
+                    icon: "bolt.horizontal.fill",
+                    tint: .orange,
+                    label: L("活跃协程", "Goroutines"),
+                    value: appState.status.map { "\($0.goroutines)" } ?? "--"
+                )
+                telemetryTile(
+                    icon: "arrow.down.circle",
+                    tint: .cyan,
+                    label: L("入站连接", "Inbound"),
+                    value: appState.status.map { "\($0.connectionsIn)" } ?? "--"
+                )
+                telemetryTile(
+                    icon: "arrow.up.circle",
+                    tint: .indigo,
+                    label: L("出站连接", "Outbound"),
+                    value: appState.status.map { "\($0.connectionsOut)" } ?? "--"
+                )
+            } else {
+                telemetryTile(
+                    icon: "arrow.left.arrow.right.circle",
+                    tint: .cyan,
+                    label: L("活跃连接", "Active Connections"),
+                    value: appState.status.map { "\($0.connectionsIn)" } ?? "--"
+                )
+            }
         }
     }
 

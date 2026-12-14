@@ -25,16 +25,19 @@
 		45F1D6E5CDF75397A027A694 /* AppVersionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82D4CA16E895C820C7600513 /* AppVersionTests.swift */; };
 		47C619E94985DFE1F58A1402 /* Formatters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 435C558C639971AC2F466D2E /* Formatters.swift */; };
 		4B1C9967C1546742AA0E0699 /* OverviewTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15BFE3F4CFCCF06092260CDE /* OverviewTabView.swift */; };
+		50C3D7A3DD720C77CAC50D26 /* ClashAPIClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DD15E0E85F9CBF5D7CFDA61 /* ClashAPIClientTests.swift */; };
 		588ACFE89273394E9B1438D1 /* GroupsTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0646ADDBB544AC0670C97BBB /* GroupsTabView.swift */; };
 		5E279D91D9072C82EEF0EFD6 /* AppVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45C884051017701A5645D0F7 /* AppVersion.swift */; };
 		7144737F545CF9E0E860922F /* ServiceManagement.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 46BBF6BB0EA7233AF759C8B9 /* ServiceManagement.framework */; };
 		7AAD1FFE9DE75477469D1FE8 /* DaemonModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BCC1E879F449C80FB703403 /* DaemonModels.swift */; };
 		86014743B7BB0A501F2B3A0A /* ServerStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD7843939B841FC85381F541 /* ServerStoreTests.swift */; };
+		8B3D08074E50FC033CAA3754 /* ClashAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADE6F2030156CA9C5A3C9C35 /* ClashAPIClient.swift */; };
 		9460D7A768F4D89ED2D4243A /* DaemonClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47EDEA694F501C71A0DE779F /* DaemonClient.swift */; };
 		967EFCBB14AA4F2E152E96F9 /* PopoverRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DC945B9FAF160644CC95EAD /* PopoverRootView.swift */; };
 		9712DA8E6BD31B4919A4FB9D /* TailscaleTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1458BCCD877627AC2D6A209F /* TailscaleTabView.swift */; };
 		98FDE9A5ED4DC7FCE1E00F9B /* StartedServiceCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 476DDC6BB5D80C14988E5629 /* StartedServiceCodec.swift */; };
 		ADD1D0800F1255D6403A1692 /* ProtobufCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B376F05F4CA3DF8BEE231D2 /* ProtobufCodec.swift */; };
+		AE016F7046E09C9543184A26 /* BackendClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0203CCFDC59A6B478DEE444 /* BackendClient.swift */; };
 		B1ADBFDDEA6D57FA4031BD1C /* StatusBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78DDC7A5A6CB500A267EF4F5 /* StatusBarController.swift */; };
 		B73A254807BA15496EDB8EE7 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9B1972E568A46CD61184EEBC /* AppKit.framework */; };
 		B8D9722D52BC305EB937232A /* LaunchAtLoginManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A5F967DF836154D527FEF1 /* LaunchAtLoginManager.swift */; };
@@ -81,6 +84,7 @@
 		7428A21FC12D1AADD1CD0C89 /* LocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationTests.swift; sourceTree = "<group>"; };
 		78DDC7A5A6CB500A267EF4F5 /* StatusBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarController.swift; sourceTree = "<group>"; };
 		7DC945B9FAF160644CC95EAD /* PopoverRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverRootView.swift; sourceTree = "<group>"; };
+		7DD15E0E85F9CBF5D7CFDA61 /* ClashAPIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClashAPIClientTests.swift; sourceTree = "<group>"; };
 		82D4CA16E895C820C7600513 /* AppVersionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersionTests.swift; sourceTree = "<group>"; };
 		92215408984D187A5DB9D20D /* ConnectionsTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionsTabView.swift; sourceTree = "<group>"; };
 		94638972B715426EAA6F7C69 /* ANSIParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ANSIParser.swift; sourceTree = "<group>"; };
@@ -88,6 +92,7 @@
 		9BCC1E879F449C80FB703403 /* DaemonModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaemonModels.swift; sourceTree = "<group>"; };
 		A0F9903C8AAD4CA7CE730CA3 /* PerformanceBenchmarksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceBenchmarksTests.swift; sourceTree = "<group>"; };
 		AB376DD9A7789117B9F30B2C /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Network.framework; path = System/Library/Frameworks/Network.framework; sourceTree = SDKROOT; };
+		ADE6F2030156CA9C5A3C9C35 /* ClashAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClashAPIClient.swift; sourceTree = "<group>"; };
 		AF113A87A1ACFB2F556210EC /* SettingsWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowView.swift; sourceTree = "<group>"; };
 		B1E41CB2DD511A6C88C81FF6 /* ProtobufCodecTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtobufCodecTests.swift; sourceTree = "<group>"; };
 		BCB47C0324939ECEE63F533E /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
@@ -95,6 +100,7 @@
 		C2AF76F50B25C28A3ED1B6A7 /* ServerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerStore.swift; sourceTree = "<group>"; };
 		C775EEC5130505FBB00723B6 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		CD7843939B841FC85381F541 /* ServerStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerStoreTests.swift; sourceTree = "<group>"; };
+		D0203CCFDC59A6B478DEE444 /* BackendClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendClient.swift; sourceTree = "<group>"; };
 		EF1D652F6A88E980CA6E49BC /* LogsTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogsTabView.swift; sourceTree = "<group>"; };
 		F1A5F967DF836154D527FEF1 /* LaunchAtLoginManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLoginManager.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -125,6 +131,8 @@
 		6065E58E8CF5A26FBAAFE4CF /* Protocol */ = {
 			isa = PBXGroup;
 			children = (
+				D0203CCFDC59A6B478DEE444 /* BackendClient.swift */,
+				ADE6F2030156CA9C5A3C9C35 /* ClashAPIClient.swift */,
 				47EDEA694F501C71A0DE779F /* DaemonClient.swift */,
 				5E84C24E1DF05CEE1219E17E /* GRPCWebClient.swift */,
 				4B376F05F4CA3DF8BEE231D2 /* ProtobufCodec.swift */,
@@ -150,6 +158,7 @@
 			isa = PBXGroup;
 			children = (
 				82D4CA16E895C820C7600513 /* AppVersionTests.swift */,
+				7DD15E0E85F9CBF5D7CFDA61 /* ClashAPIClientTests.swift */,
 				3417FAC920953684DB150F8E /* FormattersTests.swift */,
 				02D22136735EF39072819DAA /* GRPCWebClientTests.swift */,
 				7428A21FC12D1AADD1CD0C89 /* LocalizationTests.swift */,
@@ -344,6 +353,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				45F1D6E5CDF75397A027A694 /* AppVersionTests.swift in Sources */,
+				50C3D7A3DD720C77CAC50D26 /* ClashAPIClientTests.swift in Sources */,
 				DA8FBF3E444AFCDEC371B969 /* FormattersTests.swift in Sources */,
 				38A8663F632ADB277E8DBD14 /* GRPCWebClientTests.swift in Sources */,
 				F5202940D710A90FC756404A /* LocalizationTests.swift in Sources */,
@@ -361,6 +371,8 @@
 				41118381556FA151EBA096AA /* AppDelegate.swift in Sources */,
 				14029FD39065E03D0E246540 /* AppState.swift in Sources */,
 				5E279D91D9072C82EEF0EFD6 /* AppVersion.swift in Sources */,
+				AE016F7046E09C9543184A26 /* BackendClient.swift in Sources */,
+				8B3D08074E50FC033CAA3754 /* ClashAPIClient.swift in Sources */,
 				3D8A3D11ABCC2B04F81CCE70 /* Components.swift in Sources */,
 				148D66A746DCB213CB7B7C91 /* ConnectionsTabView.swift in Sources */,
 				9460D7A768F4D89ED2D4243A /* DaemonClient.swift in Sources */,
