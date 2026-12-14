@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build & Test (macOS)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & Swift version
+        run: |
+          xcodebuild -version
+          swift --version
+          ./scripts/version.sh show
+
+      - name: Run unit tests
+        run: |
+          xcodebuild test \
+            -project SingBoxWidget.xcodeproj \
+            -scheme SingBoxWidget \
+            -destination 'platform=macOS' \
+            -derivedDataPath build/DerivedDataCI \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build Universal Release binary (arm64 + x86_64)
+        run: |
+          xcodebuild build \
+            -project SingBoxWidget.xcodeproj \
+            -scheme SingBoxWidget \
+            -configuration Release \
+            -derivedDataPath build/DerivedDataRelease \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=YES
+
+      - name: Verify Universal binary & Info.plist metadata
+        run: |
+          APP_PATH="build/DerivedDataRelease/Build/Products/Release/SingBox Widget.app"
+          lipo -info "${APP_PATH}/Contents/MacOS/SingBox Widget"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" -c "Print :CFBundleVersion" -c "Print :CFBundleIconFile" "${APP_PATH}/Contents/Info.plist"
+          test -f "${APP_PATH}/Contents/Resources/AppIcon.icns"
