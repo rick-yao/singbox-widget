@@ -1,0 +1,5 @@
+// Single source of truth for SingBox Widget versioning.
+// Manage with: ./scripts/version.sh show | set | bump | tag
+
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 1

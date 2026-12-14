@@ -182,7 +182,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         if let server = appState.activeServer {
             toolTip = "\(server.displayName) · \(indicator.title)"
         } else {
-            toolTip = "SingBox Widget · 点击配置远程实例"
+            toolTip = "SingBox Widget \(AppVersion.current.shortDisplay) · 点击配置远程实例"
         }
 
         let snapshot = MenuBarSnapshot(
@@ -429,7 +429,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             let ver = appState.serverVersion.map { " v\($0.version)" } ?? ""
             headerTitle = "\(active.displayName) · \(appState.menuBarIndicator.title)\(ver)"
         } else {
-            headerTitle = "SingBox Widget · 未配置实例"
+            headerTitle = "SingBox Widget \(AppVersion.current.shortDisplay) · 未配置实例"
         }
         let headerItem = NSMenuItem(title: headerTitle, action: nil, keyEquivalent: "")
         headerItem.isEnabled = false

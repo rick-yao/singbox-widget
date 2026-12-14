@@ -592,7 +592,7 @@ struct PopoverRootView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             } else {
-                Text("SingBox Widget")
+                Text("SingBox Widget \(AppVersion.current.shortDisplay)")
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.secondary)
             }

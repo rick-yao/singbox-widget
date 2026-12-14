@@ -1173,6 +1173,7 @@ private struct GeneralSettingsView: View {
     @Bindable var appState: AppState
 
     @State private var copiedPath = false
+    @State private var copiedVersion = false
     @State private var revealHovered = false
     @Environment(\.colorScheme) private var colorScheme
 
@@ -1180,8 +1181,8 @@ private struct GeneralSettingsView: View {
         ServerStore.defaultFileURL.path
     }
 
-    private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+    private var appVersion: AppVersion {
+        AppVersion.current
     }
 
     var body: some View {
@@ -1411,7 +1412,8 @@ private struct GeneralSettingsView: View {
                             HStack(spacing: 6) {
                                 Text("SingBox Widget")
                                     .font(.system(size: 13.5, weight: .bold, design: .rounded))
-                                PillBadge(text: "v\(appVersion)", tint: .accentColor)
+                                PillBadge(text: appVersion.shortDisplay, tint: .accentColor)
+                                PillBadge(text: "Build \(appVersion.buildNumber)", tint: .secondary)
                             }
                             Text("原生 SwiftUI 菜单栏控制台 · sing-box daemon.StartedService (gRPC-Web)")
                                 .font(.system(size: 11))
@@ -1419,6 +1421,25 @@ private struct GeneralSettingsView: View {
                         }
 
                         Spacer()
+
+                        HoverIconButton(
+                            systemImage: copiedVersion ? "checkmark" : "doc.on.doc",
+                            size: 28,
+                            iconSize: 11.5,
+                            tint: copiedVersion ? Color(red: 0.18, green: 0.80, blue: 0.44) : .secondary,
+                            helpText: "复制版本与系统信息"
+                        ) {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(appVersion.diagnosticSummary, forType: .string)
+                            withAnimation(.snappy(duration: 0.2)) {
+                                copiedVersion = true
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) {
+                                withAnimation(.easeOut(duration: 0.2)) {
+                                    copiedVersion = false
+                                }
+                            }
+                        }
                     }
                 }
             }
