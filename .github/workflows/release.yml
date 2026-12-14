@@ -86,8 +86,9 @@ jobs:
 
           echo "==> Verifying Universal binary architectures"
           lipo -info "${APP_SRC}/Contents/MacOS/SingBox Widget"
-          lipo -verify_arch arm64 "${APP_SRC}/Contents/MacOS/SingBox Widget"
-          lipo -verify_arch x86_64 "${APP_SRC}/Contents/MacOS/SingBox Widget"
+          ARCHS_OUT="$(lipo -archs "${APP_SRC}/Contents/MacOS/SingBox Widget")"
+          echo "Architectures: ${ARCHS_OUT}"
+          [[ "${ARCHS_OUT}" == *"arm64"* && "${ARCHS_OUT}" == *"x86_64"* ]]
 
           echo "==> Re-signing ad-hoc for clean bundle signature"
           codesign --force --deep --sign - "${APP_SRC}"
