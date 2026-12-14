@@ -306,112 +306,29 @@ private struct ConnectionRowCard: View {
         let conn = row.connection
         let isUDP = conn.network.lowercased() == "udp"
         let protoTint: Color = isUDP ? .purple : Color(red: 0.22, green: 0.60, blue: 1.0)
+        let cardFill: Color = isDark
+            ? Color.white.opacity(rowHovered ? 0.10 : 0.06)
+            : Color.white.opacity(rowHovered ? 0.86 : 0.66)
 
         HStack(spacing: 8) {
             Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 6) {
-                        PillBadge(
-                            text: conn.network.uppercased(),
-                            tint: protoTint
-                        )
-
-                        Text(conn.displayTarget)
-                            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-
-                        Spacer(minLength: 4)
-
-                        StatusDotView(
-                            color: row.isActive
-                                ? Color(red: 0.18, green: 0.82, blue: 0.45)
-                                : Color.secondary.opacity(0.45),
-                            size: 5.5,
-                            glowing: row.isActive
-                        )
-                    }
-
-                    HStack(spacing: 6) {
-                        if row.isActive {
-                            HStack(spacing: 6) {
-                                Label {
-                                    Text("\(SingBoxFormatters.formatBytes(row.uplinkRate))/s")
-                                } icon: {
-                                    Image(systemName: "arrow.up")
-                                        .foregroundStyle(Color(red: 0.24, green: 0.60, blue: 1.0))
-                                }
-
-                                Label {
-                                    Text("\(SingBoxFormatters.formatBytes(row.downlinkRate))/s")
-                                } icon: {
-                                    Image(systemName: "arrow.down")
-                                        .foregroundStyle(Color(red: 0.16, green: 0.80, blue: 0.50))
-                                }
-                            }
-                            .font(.system(size: 10, weight: .medium, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        } else {
-                            let duration = (row.closedAt ?? conn.createdAt) - conn.createdAt
-                            Text("↑\(SingBoxFormatters.formatBytes(row.uplinkTotal)) ↓\(SingBoxFormatters.formatBytes(row.downlinkTotal)) · \(SingBoxFormatters.formatDurationMs(duration))")
-                                .font(.system(size: 10, weight: .medium, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-
-                        Spacer(minLength: 4)
-
-                        HStack(spacing: 3) {
-                            Image(systemName: "arrow.turn.down.right")
-                                .font(.system(size: 8.5, weight: .semibold))
-                                .foregroundStyle(.tertiary)
-                            Text(conn.primaryOutbound)
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                .foregroundStyle(Color.accentColor.opacity(0.9))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                        }
-                        .frame(maxWidth: 112, alignment: .trailing)
-                    }
+                    rowHeader(conn: conn, protoTint: protoTint)
+                    rowMetrics(conn: conn)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
             if row.isActive {
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(closeHovered ? Color.red : Color.secondary)
-                        .frame(width: 22, height: 22)
-                        .background(
-                            Circle()
-                                .fill(
-                                    closeHovered
-                                        ? Color.red.opacity(0.16)
-                                        : (isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.05))
-                                )
-                        )
-                        .contentShape(Circle())
-                }
-                .buttonStyle(TactilePillButtonStyle())
-                .onHover { closeHovered = $0 }
-                .help(L("关闭此连接", "Close connection"))
+                closeButton(isDark: isDark)
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(
-                    isDark
-                        ? Color.white.opacity(rowHovered ? 0.10 : 0.06)
-                        : Color.white.opacity(rowHovered ? 0.86 : 0.66)
-                )
+                .fill(cardFill)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -423,6 +340,99 @@ private struct ConnectionRowCard: View {
                 )
         )
         .onHover { rowHovered = $0 }
+    }
+
+    private func rowHeader(conn: DaemonConnection, protoTint: Color) -> some View {
+        let dotColor: Color = row.isActive
+            ? Color(red: 0.18, green: 0.82, blue: 0.45)
+            : Color.secondary.opacity(0.45)
+
+        return HStack(spacing: 6) {
+            PillBadge(
+                text: conn.network.uppercased(),
+                tint: protoTint
+            )
+
+            Text(conn.displayTarget)
+                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            Spacer(minLength: 4)
+
+            StatusDotView(
+                color: dotColor,
+                size: 5.5,
+                glowing: row.isActive
+            )
+        }
+    }
+
+    private func rowMetrics(conn: DaemonConnection) -> some View {
+        HStack(spacing: 6) {
+            if row.isActive {
+                HStack(spacing: 6) {
+                    Label {
+                        Text("\(SingBoxFormatters.formatBytes(row.uplinkRate))/s")
+                    } icon: {
+                        Image(systemName: "arrow.up")
+                            .foregroundStyle(Color(red: 0.24, green: 0.60, blue: 1.0))
+                    }
+
+                    Label {
+                        Text("\(SingBoxFormatters.formatBytes(row.downlinkRate))/s")
+                    } icon: {
+                        Image(systemName: "arrow.down")
+                            .foregroundStyle(Color(red: 0.16, green: 0.80, blue: 0.50))
+                    }
+                }
+                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            } else {
+                let duration = (row.closedAt ?? conn.createdAt) - conn.createdAt
+                Text("↑\(SingBoxFormatters.formatBytes(row.uplinkTotal)) ↓\(SingBoxFormatters.formatBytes(row.downlinkTotal)) · \(SingBoxFormatters.formatDurationMs(duration))")
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 3) {
+                Image(systemName: "arrow.turn.down.right")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                Text(conn.primaryOutbound)
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.accentColor.opacity(0.9))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .frame(maxWidth: 112, alignment: .trailing)
+        }
+    }
+
+    private func closeButton(isDark: Bool) -> some View {
+        let iconTint: Color = closeHovered ? Color.red : Color.secondary
+        let circleFill: Color = closeHovered
+            ? Color.red.opacity(0.16)
+            : (isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.05))
+
+        return Button(action: onClose) {
+            Image(systemName: "xmark")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(iconTint)
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(circleFill))
+                .contentShape(Circle())
+        }
+        .buttonStyle(TactilePillButtonStyle())
+        .onHover { closeHovered = $0 }
+        .help(L("关闭此连接", "Close connection"))
     }
 }
 

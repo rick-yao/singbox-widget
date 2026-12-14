@@ -78,6 +78,8 @@ struct SettingsWindowView: View {
 
     private var unifiedTitleBar: some View {
         let isDark = colorScheme == .dark
+        let containerFill: Color = isDark ? Color.black.opacity(0.26) : Color.black.opacity(0.055)
+        let containerStroke: Color = isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.05)
 
         return ZStack {
             HStack {
@@ -99,77 +101,72 @@ struct SettingsWindowView: View {
 
             HStack(spacing: 4) {
                 ForEach(SettingsSection.allCases) { section in
-                    let isSelected = selectedSection == section
-                    Button {
-                        withAnimation(.snappy(duration: 0.24, extraBounce: 0.04)) {
-                            selectedSection = section
-                        }
-                    } label: {
-                        HStack(spacing: 5.5) {
-                            Image(systemName: section.icon)
-                                .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
-                            Text(section.title)
-                                .font(.system(size: 12, weight: isSelected ? .semibold : .medium, design: .rounded))
-                            if section == .servers && !appState.servers.isEmpty {
-                                Text("\(appState.servers.count)")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .monospacedDigit()
-                                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(
-                                        Capsule(style: .continuous)
-                                            .fill(
-                                                isSelected
-                                                    ? Color.accentColor.opacity(isDark ? 0.22 : 0.14)
-                                                    : Color.primary.opacity(0.07)
-                                            )
-                                    )
-                            }
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .background {
-                            if isSelected {
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(isDark ? Color.white.opacity(0.15) : Color.white.opacity(0.92))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                            .strokeBorder(
-                                                Color.white.opacity(isDark ? 0.22 : 0.85),
-                                                lineWidth: 0.5
-                                            )
-                                    )
-                                    .shadow(
-                                        color: Color.black.opacity(isDark ? 0.25 : 0.08),
-                                        radius: 4,
-                                        x: 0,
-                                        y: 1.5
-                                    )
-                                    .matchedGeometryEffect(id: "settingsNavPill", in: navNamespace)
-                            }
-                        }
-                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    sectionNavButton(section, isDark: isDark)
                 }
             }
             .padding(3.5)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isDark ? Color.black.opacity(0.26) : Color.black.opacity(0.055))
+                    .fill(containerFill)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(
-                        isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.05),
-                        lineWidth: 0.5
-                    )
+                    .strokeBorder(containerStroke, lineWidth: 0.5)
             )
         }
         .frame(height: 54)
         .ignoresSafeArea(.container, edges: .top)
+    }
+
+    private func sectionNavButton(_ section: SettingsSection, isDark: Bool) -> some View {
+        let isSelected = selectedSection == section
+        let weight: Font.Weight = isSelected ? .semibold : .medium
+        let badgeFg: Color = isSelected ? Color.accentColor : Color.secondary
+        let badgeBg: Color = isSelected
+            ? Color.accentColor.opacity(isDark ? 0.22 : 0.14)
+            : Color.primary.opacity(0.07)
+        let pillFill: Color = isDark ? Color.white.opacity(0.15) : Color.white.opacity(0.92)
+        let pillStroke: Color = Color.white.opacity(isDark ? 0.22 : 0.85)
+        let pillShadow: Color = Color.black.opacity(isDark ? 0.25 : 0.08)
+
+        return Button {
+            withAnimation(.snappy(duration: 0.24, extraBounce: 0.04)) {
+                selectedSection = section
+            }
+        } label: {
+            HStack(spacing: 5.5) {
+                Image(systemName: section.icon)
+                    .font(.system(size: 11.5, weight: weight))
+                Text(section.title)
+                    .font(.system(size: 12, weight: weight, design: .rounded))
+                if section == .servers && !appState.servers.isEmpty {
+                    Text("\(appState.servers.count)")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(badgeFg)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule(style: .continuous).fill(badgeBg))
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(pillFill)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .strokeBorder(pillStroke, lineWidth: 0.5)
+                        )
+                        .shadow(color: pillShadow, radius: 4, x: 0, y: 1.5)
+                        .matchedGeometryEffect(id: "settingsNavPill", in: navNamespace)
+                }
+            }
+            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -1208,75 +1205,7 @@ private struct GeneralSettingsView: View {
 
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 13) {
-                // Language Preference Card
-                CardContainer(padding: 15, cornerRadius: 15) {
-                    HStack(spacing: 12) {
-                        IconSquircleBadge(
-                            systemImage: "globe",
-                            tint: Color(red: 0.35, green: 0.45, blue: 0.98),
-                            size: 34,
-                            iconSize: 15
-                        )
-
-                        VStack(alignment: .leading, spacing: 2.5) {
-                            HStack(spacing: 6) {
-                                Text(L("界面语言", "Language"))
-                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                if appState.languagePreference == .system {
-                                    PillBadge(text: appState.resolvedLanguage.nativeName, tint: .secondary)
-                                }
-                            }
-                            Text(L("默认跟随系统语言；若系统非中英文则自动使用英文。", "Follows system language by default; uses English for other languages."))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Spacer(minLength: 10)
-
-                        HStack(spacing: 3) {
-                            ForEach(AppLanguagePreference.allCases) { option in
-                                let isSelected = appState.languagePreference == option
-                                Button {
-                                    withAnimation(.snappy(duration: 0.2)) {
-                                        appState.setLanguagePreference(option)
-                                    }
-                                } label: {
-                                    Text(option.displayTitle)
-                                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium, design: .rounded))
-                                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                                        .padding(.horizontal, 9.5)
-                                        .padding(.vertical, 5)
-                                        .background {
-                                            if isSelected {
-                                                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                                                    .fill(isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.92))
-                                                    .overlay(
-                                                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                                                            .strokeBorder(
-                                                                Color.white.opacity(isDark ? 0.20 : 0.85),
-                                                                lineWidth: 0.5
-                                                            )
-                                                    )
-                                                    .shadow(
-                                                        color: Color.black.opacity(isDark ? 0.22 : 0.07),
-                                                        radius: 2.5,
-                                                        x: 0,
-                                                        y: 1
-                                                    )
-                                            }
-                                        }
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(isDark ? Color.black.opacity(0.24) : Color.black.opacity(0.055))
-                        )
-                    }
-                }
+                languagePreferenceCard(isDark: isDark)
 
                 // Menu Bar Display Card
                 CardContainer(padding: 15, cornerRadius: 15) {
@@ -1542,5 +1471,76 @@ private struct GeneralSettingsView: View {
             .padding(.vertical, 22)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    private func languagePreferenceCard(isDark: Bool) -> some View {
+        let groupFill: Color = isDark ? Color.black.opacity(0.24) : Color.black.opacity(0.055)
+
+        return CardContainer(padding: 15, cornerRadius: 15) {
+            HStack(spacing: 12) {
+                IconSquircleBadge(
+                    systemImage: "globe",
+                    tint: Color(red: 0.35, green: 0.45, blue: 0.98),
+                    size: 34,
+                    iconSize: 15
+                )
+
+                VStack(alignment: .leading, spacing: 2.5) {
+                    HStack(spacing: 6) {
+                        Text(L("界面语言", "Language"))
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        if appState.languagePreference == .system {
+                            PillBadge(text: appState.resolvedLanguage.nativeName, tint: .secondary)
+                        }
+                    }
+                    Text(L("默认跟随系统语言；若系统非中英文则自动使用英文。", "Follows system language by default; uses English for other languages."))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 10)
+
+                HStack(spacing: 3) {
+                    ForEach(AppLanguagePreference.allCases) { option in
+                        languageOptionButton(option, isDark: isDark)
+                    }
+                }
+                .padding(3)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(groupFill))
+            }
+        }
+    }
+
+    private func languageOptionButton(_ option: AppLanguagePreference, isDark: Bool) -> some View {
+        let isSelected = appState.languagePreference == option
+        let weight: Font.Weight = isSelected ? .semibold : .medium
+        let pillFill: Color = isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.92)
+        let pillStroke: Color = Color.white.opacity(isDark ? 0.20 : 0.85)
+        let pillShadow: Color = Color.black.opacity(isDark ? 0.22 : 0.07)
+
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) {
+                appState.setLanguagePreference(option)
+            }
+        } label: {
+            Text(option.displayTitle)
+                .font(.system(size: 11.5, weight: weight, design: .rounded))
+                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                .padding(.horizontal, 9.5)
+                .padding(.vertical, 5)
+                .background {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                            .fill(pillFill)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                    .strokeBorder(pillStroke, lineWidth: 0.5)
+                            )
+                            .shadow(color: pillShadow, radius: 2.5, x: 0, y: 1)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

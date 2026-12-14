@@ -163,31 +163,14 @@ private struct NetworkQualityToolCard: View {
                             }
                         }
 
-                        TextField(
-                            "",
+                        toolMonospacedField(
                             text: Binding(
                                 get: { appState.networkQualityConfigURL },
                                 set: { appState.setNetworkQualityConfigURL($0) }
                             ),
-                            prompt: Text(verbatim: NetworkQualityTestRequest.defaultConfigURL)
-                                .foregroundStyle(Color(nsColor: .placeholderTextColor))
-                        )
-                        .labelsHidden()
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .disabled(isRunning)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(isDark ? Color.black.opacity(0.24) : Color.black.opacity(0.045))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .strokeBorder(
-                                    isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07),
-                                    lineWidth: 0.5
-                                )
+                            placeholder: NetworkQualityTestRequest.defaultConfigURL,
+                            disabled: isRunning,
+                            isDark: isDark
                         )
                     }
 
@@ -559,31 +542,14 @@ private struct STUNToolCard: View {
                             }
                         }
 
-                        TextField(
-                            "",
+                        toolMonospacedField(
                             text: Binding(
                                 get: { appState.stunServer },
                                 set: { appState.setSTUNServer($0) }
                             ),
-                            prompt: Text(verbatim: STUNTestRequest.defaultServer)
-                                .foregroundStyle(Color(nsColor: .placeholderTextColor))
-                        )
-                        .labelsHidden()
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .disabled(isRunning)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(isDark ? Color.black.opacity(0.24) : Color.black.opacity(0.045))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .strokeBorder(
-                                    isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07),
-                                    lineWidth: 0.5
-                                )
+                            placeholder: STUNTestRequest.defaultServer,
+                            disabled: isRunning,
+                            isDark: isDark
                         )
                     }
 
@@ -804,6 +770,33 @@ private struct STUNToolCard: View {
 }
 
 // MARK: - Shared Outbound Selector Row & Drill-Down Picker
+
+@MainActor
+@ViewBuilder
+private func toolMonospacedField(
+    text: Binding<String>,
+    placeholder: String,
+    disabled: Bool,
+    isDark: Bool
+) -> some View {
+    let fieldFill: Color = isDark ? Color.black.opacity(0.24) : Color.black.opacity(0.045)
+    let fieldStroke: Color = isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.07)
+
+    TextField(
+        "",
+        text: text,
+        prompt: Text(verbatim: placeholder)
+            .foregroundStyle(Color(nsColor: .placeholderTextColor))
+    )
+    .labelsHidden()
+    .textFieldStyle(.plain)
+    .font(.system(size: 11.5, design: .monospaced))
+    .disabled(disabled)
+    .padding(.horizontal, 10)
+    .padding(.vertical, 7)
+    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(fieldFill))
+    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(fieldStroke, lineWidth: 0.5))
+}
 
 @MainActor
 @ViewBuilder

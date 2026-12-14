@@ -240,68 +240,64 @@ struct PopoverRootView: View {
 
     private var tabSelector: some View {
         let isDark = colorScheme == .dark
+        let barFill: Color = isDark ? Color.black.opacity(0.26) : Color.black.opacity(0.055)
+        let barStroke: Color = isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05)
 
         return HStack(spacing: 2) {
             ForEach(PopoverTab.allCases) { tab in
-                let isSelected = appState.selectedTab == tab
-                Button {
-                    withAnimation(.snappy(duration: 0.25, extraBounce: 0.05)) {
-                        appState.selectedTab = tab
-                    }
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: tab.systemImage)
-                            .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
-                        Text(tab.title)
-                            .font(.system(size: 11, weight: isSelected ? .semibold : .medium, design: .rounded))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.82)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, 3)
-                    .background {
-                        if isSelected {
-                            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
-                                .fill(
-                                    isDark
-                                        ? Color.white.opacity(0.15)
-                                        : Color.white.opacity(0.92)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8.5, style: .continuous)
-                                        .strokeBorder(
-                                            Color.white.opacity(isDark ? 0.22 : 0.9),
-                                            lineWidth: 0.5
-                                        )
-                                )
-                                .shadow(
-                                    color: Color.black.opacity(isDark ? 0.28 : 0.08),
-                                    radius: 4,
-                                    x: 0,
-                                    y: 1.5
-                                )
-                                .matchedGeometryEffect(id: "activeTabPill", in: tabNamespace)
-                        }
-                    }
-                    .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                tabSelectorButton(tab, isDark: isDark)
             }
         }
         .padding(3.5)
         .background(
             RoundedRectangle(cornerRadius: 11.5, style: .continuous)
-                .fill(isDark ? Color.black.opacity(0.26) : Color.black.opacity(0.055))
+                .fill(barFill)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 11.5, style: .continuous)
-                .strokeBorder(
-                    isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05),
-                    lineWidth: 0.5
-                )
+                .strokeBorder(barStroke, lineWidth: 0.5)
         )
+    }
+
+    private func tabSelectorButton(_ tab: PopoverTab, isDark: Bool) -> some View {
+        let isSelected = appState.selectedTab == tab
+        let weight: Font.Weight = isSelected ? .semibold : .medium
+        let pillFill: Color = isDark ? Color.white.opacity(0.15) : Color.white.opacity(0.92)
+        let pillStroke: Color = Color.white.opacity(isDark ? 0.22 : 0.9)
+        let pillShadow: Color = Color.black.opacity(isDark ? 0.28 : 0.08)
+
+        return Button {
+            withAnimation(.snappy(duration: 0.25, extraBounce: 0.05)) {
+                appState.selectedTab = tab
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: tab.systemImage)
+                    .font(.system(size: 10, weight: weight))
+                Text(tab.title)
+                    .font(.system(size: 11, weight: weight, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 3)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                        .fill(pillFill)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                                .strokeBorder(pillStroke, lineWidth: 0.5)
+                        )
+                        .shadow(color: pillShadow, radius: 4, x: 0, y: 1.5)
+                        .matchedGeometryEffect(id: "activeTabPill", in: tabNamespace)
+                }
+            }
+            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Deprecated Warnings Banner

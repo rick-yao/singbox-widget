@@ -2,6 +2,13 @@
 
 本项目采用语义化版本号管理，版本单一数据源位于 [`Config/Version.xcconfig`](Config/Version.xcconfig)。
 
+## [1.1.1] - 2026-12-14
+
+### Improved
+- 优化 SwiftUI 复杂视图表达式的类型检查性能（拆解 `unifiedTitleBar`、`tabSelector`、`ConnectionRowCard`、`GeneralSettingsView` 与工具页输入框），大幅缩短本机与 CI 编译耗时。
+- 改进 Xcode 16 / macOS 15 SDK 编译兼容性（为 macOS 27 专属状态栏 API 增加编译期保护、为工具页自由视图函数补齐 `@MainActor`）。
+- 加速 GitHub Actions CI 与 Release 构建流程：接入 `DerivedData` 缓存，跳过 CI 无用的索引与预览动态库生成。
+
 ## [1.1] - 2026-12-14
 
 ### Added
