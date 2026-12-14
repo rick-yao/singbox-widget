@@ -31,23 +31,23 @@ public enum GRPCStatusCode: Int, Equatable, Sendable {
 
     public var localizedName: String {
         switch self {
-        case .ok: return "正常"
-        case .cancelled: return "已取消"
-        case .unknown: return "未知错误"
-        case .invalidArgument: return "参数无效"
-        case .deadlineExceeded: return "请求超时"
-        case .notFound: return "接口不存在"
-        case .alreadyExists: return "已存在"
-        case .permissionDenied: return "拒绝访问"
-        case .resourceExhausted: return "资源耗尽"
-        case .failedPrecondition: return "前置条件不满足"
-        case .aborted: return "操作中断"
-        case .outOfRange: return "超出范围"
-        case .unimplemented: return "后端不支持该功能"
-        case .internalError: return "后端内部错误"
-        case .unavailable: return "服务不可用"
-        case .dataLoss: return "数据损坏"
-        case .unauthenticated: return "认证失败（请检查 Secret Key）"
+        case .ok: return L("正常", "OK")
+        case .cancelled: return L("已取消", "Cancelled")
+        case .unknown: return L("未知错误", "Unknown error")
+        case .invalidArgument: return L("参数无效", "Invalid argument")
+        case .deadlineExceeded: return L("请求超时", "Request timed out")
+        case .notFound: return L("接口不存在", "Endpoint not found")
+        case .alreadyExists: return L("已存在", "Already exists")
+        case .permissionDenied: return L("拒绝访问", "Permission denied")
+        case .resourceExhausted: return L("资源耗尽", "Resource exhausted")
+        case .failedPrecondition: return L("前置条件不满足", "Failed precondition")
+        case .aborted: return L("操作中断", "Operation aborted")
+        case .outOfRange: return L("超出范围", "Out of range")
+        case .unimplemented: return L("后端不支持该功能", "Not supported by server")
+        case .internalError: return L("后端内部错误", "Internal server error")
+        case .unavailable: return L("服务不可用", "Service unavailable")
+        case .dataLoss: return L("数据损坏", "Data loss")
+        case .unauthenticated: return L("认证失败（请检查 Secret Key）", "Authentication failed (check Secret Key)")
         }
     }
 }
@@ -88,31 +88,31 @@ public enum GRPCWebError: Error, LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .invalidURL(let url):
-            return "无效的服务器地址：\(url)"
+            return L("无效的服务器地址：\(url)", "Invalid server URL: \(url)")
         case .httpStatus(let status, let detail):
             if status == 401 {
-                return "认证失败 (HTTP 401)，请检查 Secret Key"
+                return L("认证失败 (HTTP 401)，请检查 Secret Key", "Authentication failed (HTTP 401); check your Secret Key")
             }
             if status == 404 {
-                return "未找到 sing-box RPC 接口 (HTTP 404)"
+                return L("未找到 sing-box RPC 接口 (HTTP 404)", "sing-box RPC endpoint not found (HTTP 404)")
             }
-            return detail.isEmpty ? "HTTP 请求失败 (\(status))" : "HTTP \(status): \(detail)"
+            return detail.isEmpty ? L("HTTP 请求失败 (\(status))", "HTTP request failed (\(status))") : "HTTP \(status): \(detail)"
         case .grpc(let code, let message):
             if message.isEmpty {
                 return code.localizedName
             }
             if code == .unauthenticated {
-                return "认证失败：\(message)"
+                return L("认证失败：\(message)", "Authentication failed: \(message)")
             }
-            return "\(code.localizedName)：\(message)"
+            return "\(code.localizedName): \(message)"
         case .compressedFrameUnsupported:
-            return "不支持压缩的 gRPC-Web 数据帧"
+            return L("不支持压缩的 gRPC-Web 数据帧", "Compressed gRPC-Web frames are not supported")
         case .unexpectedEndOfStream:
-            return "数据流意外中断"
+            return L("数据流意外中断", "Stream ended unexpectedly")
         case .network(let message):
             return message
         case .decodeFailed(let message):
-            return "响应解码失败：\(message)"
+            return L("响应解码失败：\(message)", "Failed to decode response: \(message)")
         }
     }
 }
@@ -263,7 +263,7 @@ public struct GRPCWebStreamParser: Sendable {
                         let b2 = ptr[i + 2]
                         let b3 = ptr[i + 3]
                         if ((b0 | b1 | b2 | b3) & 0x80) != 0 {
-                            throw GRPCWebError.decodeFailed("非法的 grpc-web-text 编码")
+                            throw GRPCWebError.decodeFailed(L("非法的 grpc-web-text 编码", "Invalid grpc-web-text encoding"))
                         }
                         let v0 = table[Int(b0)]
                         let v1 = table[Int(b1)]
@@ -286,14 +286,14 @@ public struct GRPCWebStreamParser: Sendable {
                     let b = ptr[i]
                     i += 1
                     if b >= 0x80 {
-                        throw GRPCWebError.decodeFailed("非法的 grpc-web-text 编码")
+                        throw GRPCWebError.decodeFailed(L("非法的 grpc-web-text 编码", "Invalid grpc-web-text encoding"))
                     }
                     let val = table[Int(b)]
                     if val == 65 {
                         continue // whitespace
                     }
                     if val == 255 {
-                        throw GRPCWebError.decodeFailed("Base64 解码失败")
+                        throw GRPCWebError.decodeFailed(L("Base64 解码失败", "Base64 decoding failed"))
                     }
                     switch qCount {
                     case 0: q0 = val; qCount = 1
@@ -303,7 +303,7 @@ public struct GRPCWebStreamParser: Sendable {
                         q3 = val
                         qCount = 0
                         if q0 == 64 || q1 == 64 {
-                            throw GRPCWebError.decodeFailed("Base64 解码失败")
+                            throw GRPCWebError.decodeFailed(L("Base64 解码失败", "Base64 decoding failed"))
                         }
                         if let outPtr {
                             outPtr[outIdx] = (q0 << 2) | (q1 >> 4)
@@ -316,10 +316,10 @@ public struct GRPCWebStreamParser: Sendable {
                                     outIdx += 1
                                 }
                             } else if q3 != 64 {
-                                throw GRPCWebError.decodeFailed("Base64 解码失败")
+                                throw GRPCWebError.decodeFailed(L("Base64 解码失败", "Base64 decoding failed"))
                             }
                         } else if q2 == 64 && q3 != 64 {
-                            throw GRPCWebError.decodeFailed("Base64 解码失败")
+                            throw GRPCWebError.decodeFailed(L("Base64 解码失败", "Base64 decoding failed"))
                         }
                     }
                 }
@@ -690,7 +690,7 @@ private final class SessionDelegate: NSObject, URLSessionDataDelegate, @unchecke
                !contentType.isEmpty,
                !contentType.contains("application/grpc-web"),
                !contentType.contains("application/grpc") {
-                immediateError = GRPCWebError.decodeFailed("目标服务返回的不是 gRPC-Web 响应 (\(contentType))")
+                immediateError = GRPCWebError.decodeFailed(L("目标服务返回的不是 gRPC-Web 响应 (\(contentType))", "Target server did not return a gRPC-Web response (\(contentType))"))
             }
         }
 
@@ -810,21 +810,24 @@ private final class SessionDelegate: NSObject, URLSessionDataDelegate, @unchecke
         }
         switch error.code {
         case NSURLErrorTimedOut:
-            return "连接超时"
+            return L("连接超时", "Connection timed out")
         case NSURLErrorCannotConnectToHost:
-            return "无法连接到服务器"
+            return L("无法连接到服务器", "Cannot connect to server")
         case NSURLErrorCannotFindHost:
-            return "无法解析服务器域名"
+            return L("无法解析服务器域名", "Cannot resolve server hostname")
         case NSURLErrorNetworkConnectionLost:
-            return "网络连接已断开"
+            return L("网络连接已断开", "Network connection lost")
         case NSURLErrorNotConnectedToInternet:
-            return "当前无网络连接"
+            return L("当前无网络连接", "No internet connection")
         case NSURLErrorServerCertificateUntrusted,
              NSURLErrorServerCertificateHasBadDate,
              NSURLErrorServerCertificateHasUnknownRoot,
              NSURLErrorServerCertificateNotYetValid,
              NSURLErrorSecureConnectionFailed:
-            return "TLS 证书验证失败（如使用自签证书，请在实例配置中开启“允许自签 TLS 证书”）"
+            return L(
+                "TLS 证书验证失败（如使用自签证书，请在实例配置中开启“允许自签 TLS 证书”）",
+                "TLS certificate verification failed (enable \"Allow self-signed TLS certificates\" in server settings if needed)"
+            )
         default:
             return error.localizedDescription
         }

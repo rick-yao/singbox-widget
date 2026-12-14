@@ -50,17 +50,28 @@ final class FormattersTests: XCTestCase {
     }
 
     func testBitrateAccuracyAndNATFormatters() {
+        let previousLanguage = Localization.currentLanguage
+        defer {
+            Localization.apply(preference: previousLanguage == .zhHans ? .zhHans : .english)
+        }
+
         XCTAssertEqual(SingBoxFormatters.formatBitrate(500), "500 bps")
         XCTAssertEqual(SingBoxFormatters.formatBitrate(12_500), "12.5 kbps")
         XCTAssertEqual(SingBoxFormatters.formatBitrate(245_000_000), "245.0 Mbps")
         XCTAssertEqual(SingBoxFormatters.formatBitrate(1_500_000_000), "1.5 Gbps")
 
+        Localization.apply(preference: .zhHans)
         XCTAssertEqual(SingBoxFormatters.accuracyDescription(2), "高")
         XCTAssertEqual(SingBoxFormatters.accuracyTone(2), .good)
         XCTAssertEqual(SingBoxFormatters.accuracyDescription(1), "中")
         XCTAssertEqual(SingBoxFormatters.accuracyTone(1), .medium)
         XCTAssertEqual(SingBoxFormatters.accuracyDescription(0), "低")
         XCTAssertEqual(SingBoxFormatters.accuracyTone(0), .bad)
+
+        Localization.apply(preference: .english)
+        XCTAssertEqual(SingBoxFormatters.accuracyDescription(2), "High")
+        XCTAssertEqual(SingBoxFormatters.accuracyDescription(1), "Medium")
+        XCTAssertEqual(SingBoxFormatters.accuracyDescription(0), "Low")
 
         XCTAssertEqual(SingBoxFormatters.natMappingTone(2), .good)
         XCTAssertEqual(SingBoxFormatters.natMappingTone(3), .medium)

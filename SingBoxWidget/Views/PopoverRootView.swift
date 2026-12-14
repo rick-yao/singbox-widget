@@ -60,7 +60,10 @@ struct PopoverRootView: View {
 
                 footerBar
             }
+            .id(appState.resolvedLanguage)
         }
+        .environment(\.appLanguage, appState.resolvedLanguage)
+        .environment(\.locale, appState.resolvedLanguage.locale)
         .frame(width: 424, height: 564)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
@@ -87,7 +90,7 @@ struct PopoverRootView: View {
         return HStack(spacing: 10) {
             Menu {
                 if appState.servers.isEmpty {
-                    Text("尚未添加远程实例")
+                    Text(L("尚未添加远程实例", "No remote servers yet"))
                 } else {
                     ForEach(appState.servers) { server in
                         Button {
@@ -103,7 +106,7 @@ struct PopoverRootView: View {
                     }
                 }
                 Divider()
-                Button("管理远程实例…") {
+                Button(L("管理远程实例…", "Manage Remote Servers…")) {
                     onOpenSettings()
                 }
             } label: {
@@ -149,7 +152,7 @@ struct PopoverRootView: View {
 
                     VStack(alignment: .leading, spacing: 1.5) {
                         HStack(spacing: 4) {
-                            Text(appState.activeServer?.displayName ?? "未配置实例")
+                            Text(appState.activeServer?.displayName ?? L("未配置实例", "No Server"))
                                 .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
@@ -203,7 +206,7 @@ struct PopoverRootView: View {
                         size: 30,
                         iconSize: 12.5,
                         isSpinning: isConnecting,
-                        helpText: "重新连接当前实例"
+                        helpText: L("重新连接当前实例", "Reconnect current server")
                     ) {
                         appState.reconnectNow()
                     }
@@ -213,7 +216,7 @@ struct PopoverRootView: View {
                     systemImage: "slider.horizontal.3",
                     size: 30,
                     iconSize: 12.5,
-                    helpText: "实例与偏好设置",
+                    helpText: L("实例与偏好设置", "Settings"),
                     action: onOpenSettings
                 )
             }
@@ -225,7 +228,7 @@ struct PopoverRootView: View {
 
     private var headerSubtitle: String {
         guard let server = appState.activeServer else {
-            return "点击添加远程 sing-box"
+            return L("点击添加远程 sing-box", "Click to add a remote sing-box")
         }
         if let version = appState.serverVersion, !version.version.isEmpty {
             return "\(appState.menuBarIndicator.title) · v\(version.version)"
@@ -318,18 +321,18 @@ struct PopoverRootView: View {
                         .font(.system(size: 12))
                         .foregroundStyle(tint)
 
-                    Text("发现 \(warnings.count) 条废弃配置警告")
+                    Text(L("发现 \(warnings.count) 条废弃配置警告", "\(warnings.count) deprecated config warning\(warnings.count == 1 ? "" : "s")"))
                         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
 
                     if hasImpending {
-                        PillBadge(text: "即将移除", tint: .red)
+                        PillBadge(text: L("即将移除", "Impending"), tint: .red)
                     }
 
                     Spacer(minLength: 4)
 
-                    Text("查看")
+                    Text(L("查看", "View"))
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(tint)
                     Image(systemName: "chevron.right")
@@ -352,7 +355,7 @@ struct PopoverRootView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("本次暂不提示")
+            .help(L("本次暂不提示", "Dismiss for this session"))
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 7.5)
@@ -415,7 +418,7 @@ struct PopoverRootView: View {
             VStack(spacing: 12) {
                 ProgressView()
                     .controlSize(.regular)
-                Text("正在连接 \(appState.activeServer?.displayName ?? "")…")
+                Text(L("正在连接 \(appState.activeServer?.displayName ?? "")…", "Connecting to \(appState.activeServer?.displayName ?? "")…"))
                     .font(.system(size: 12.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
@@ -471,9 +474,12 @@ struct PopoverRootView: View {
                     .font(.system(size: 26, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
             }
-            Text("添加远程 sing-box 实例")
+            Text(L("添加远程 sing-box 实例", "Add a Remote sing-box Server"))
                 .font(.system(size: 14.5, weight: .semibold, design: .rounded))
-            Text("配置远程后端地址与 Secret Key，即可在顶部菜单栏实时监控流量、测速切换节点与管理 Tailscale。")
+            Text(L(
+                "配置远程后端地址与 Secret Key，即可在顶部菜单栏实时监控流量、测速切换节点与管理 Tailscale。",
+                "Configure a remote backend URL and Secret Key to monitor traffic, switch outbounds, and manage Tailscale from your menu bar."
+            ))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -484,7 +490,7 @@ struct PopoverRootView: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "plus.circle.fill")
-                    Text("立即配置实例")
+                    Text(L("立即配置实例", "Configure Server"))
                 }
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(.white)
@@ -511,7 +517,7 @@ struct PopoverRootView: View {
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(.red)
             }
-            Text("无法连接到远程实例")
+            Text(L("无法连接到远程实例", "Unable to Connect to Server"))
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
             Text(message)
                 .font(.system(size: 11.5))
@@ -525,7 +531,7 @@ struct PopoverRootView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.clockwise")
-                        Text("立即重试")
+                        Text(L("立即重试", "Retry"))
                     }
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
@@ -538,7 +544,7 @@ struct PopoverRootView: View {
                 Button {
                     onOpenSettings()
                 } label: {
-                    Text("检查配置")
+                    Text(L("检查配置", "Settings"))
                         .font(.system(size: 12, weight: .medium))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 7)
@@ -565,7 +571,7 @@ struct PopoverRootView: View {
                     .font(.system(size: 24))
                     .foregroundStyle(tint)
             }
-            Text("sing-box 服务\(statusType.displayTitle)")
+            Text(L("sing-box 服务\(statusType.displayTitle)", "sing-box Service \(statusType.displayTitle)"))
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
             if !errMsg.isEmpty {
                 Text(errMsg)
@@ -603,7 +609,7 @@ struct PopoverRootView: View {
                 HStack(spacing: 3.5) {
                     Image(systemName: "power")
                         .font(.system(size: 9.5, weight: .semibold))
-                    Text("退出")
+                    Text(L("退出", "Quit"))
                         .font(.system(size: 10.5, weight: .medium))
                 }
                 .foregroundStyle(quitHovered ? Color.red : Color.secondary)
@@ -643,7 +649,7 @@ private struct DeprecatedWarningsDetailView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 10.5, weight: .bold))
-                        Text("返回")
+                        Text(L("返回", "Back"))
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                     }
                     .padding(.horizontal, 10)
@@ -663,7 +669,7 @@ private struct DeprecatedWarningsDetailView: View {
 
                 Spacer()
 
-                Text("废弃配置警告")
+                Text(L("废弃配置警告", "Deprecated Config Warnings"))
                     .font(.system(size: 12.5, weight: .semibold, design: .rounded))
 
                 PillBadge(text: "\(warnings.count)", tint: .orange)
@@ -686,7 +692,7 @@ private struct DeprecatedWarningsDetailView: View {
                                         .foregroundStyle(tint)
 
                                     if warning.impending {
-                                        PillBadge(text: "即将移除", tint: .red)
+                                        PillBadge(text: L("即将移除", "Impending"), tint: .red)
                                     }
 
                                     if !warning.deprecatedVersion.isEmpty || !warning.scheduledVersion.isEmpty {
@@ -719,7 +725,7 @@ private struct DeprecatedWarningsDetailView: View {
                                         HStack(spacing: 5) {
                                             Image(systemName: "book.pages.fill")
                                                 .font(.system(size: 10.5))
-                                            Text("查看官方迁移文档")
+                                            Text(L("查看官方迁移文档", "View Migration Guide"))
                                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                                             Image(systemName: "arrow.up.right")
                                                 .font(.system(size: 9.5, weight: .bold))
@@ -742,7 +748,7 @@ private struct DeprecatedWarningsDetailView: View {
 
                     HStack(spacing: 8) {
                         Button(action: onDisableForever) {
-                            Text("不再提示此类警告")
+                            Text(L("不再提示此类警告", "Don't Show Again"))
                                 .font(.system(size: 11.5, weight: .medium, design: .rounded))
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity)
@@ -756,7 +762,7 @@ private struct DeprecatedWarningsDetailView: View {
                         .buttonStyle(TactilePillButtonStyle())
 
                         Button(action: onDismissSession) {
-                            Text("本次忽略")
+                            Text(L("本次忽略", "Dismiss"))
                                 .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)

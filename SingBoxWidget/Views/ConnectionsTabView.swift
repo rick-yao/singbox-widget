@@ -105,14 +105,14 @@ struct ConnectionsTabView: View {
 
         return VStack(spacing: 7) {
             HStack(spacing: 8) {
-                GlassSearchField(placeholder: "搜索域名、目标、出站或规则…", text: $searchText)
+                GlassSearchField(placeholder: L("搜索域名、目标、出站或规则…", "Search domain, destination, outbound, or rule…"), text: $searchText)
 
                 HoverIconButton(
                     systemImage: "trash",
                     size: 30,
                     iconSize: 12,
                     tint: .red,
-                    helpText: "关闭全部活跃连接"
+                    helpText: L("关闭全部活跃连接", "Close all active connections")
                 ) {
                     appState.closeAllConnections()
                 }
@@ -198,13 +198,13 @@ struct ConnectionsTabView: View {
             placeholderView(
                 icon: "info.circle.fill",
                 tint: .secondary,
-                title: "连接追踪不可用",
-                subtitle: "需要在远程 sing-box 配置中启用 Clash API 才可查看实时连接。"
+                title: L("连接追踪不可用", "Connection Tracking Unavailable"),
+                subtitle: L("需要在远程 sing-box 配置中启用 Clash API 才可查看实时连接。", "Enable Clash API in your remote sing-box config to inspect live connections.")
             )
         } else if !appState.connectionsLoaded && appState.connectionsError == nil {
             VStack(spacing: 10) {
                 ProgressView()
-                Text("正在订阅实时连接流…")
+                Text(L("正在订阅实时连接流…", "Subscribing to live connections…"))
                     .font(.system(size: 12.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
@@ -213,7 +213,7 @@ struct ConnectionsTabView: View {
             placeholderView(
                 icon: "exclamationmark.triangle.fill",
                 tint: .orange,
-                title: "连接流订阅异常",
+                title: L("连接流订阅异常", "Connection Stream Error"),
                 subtitle: err
             )
         } else {
@@ -240,7 +240,7 @@ struct ConnectionsTabView: View {
                             )
                         }
                         if rows.count > Self.displayLimit {
-                            Text("仅显示前 \(Self.displayLimit) 条（共 \(rows.count) 条）")
+                            Text(L("仅显示前 \(Self.displayLimit) 条（共 \(rows.count) 条）", "Showing first \(Self.displayLimit) of \(rows.count)"))
                                 .font(.system(size: 10.5, weight: .medium, design: .rounded))
                                 .foregroundStyle(.tertiary)
                                 .padding(.vertical, 6)
@@ -280,12 +280,12 @@ struct ConnectionsTabView: View {
 
     private var emptyMessage: String {
         if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-            return "没有匹配的连接"
+            return L("没有匹配的连接", "No matching connections")
         }
         switch filter {
-        case .active: return "暂无活跃连接"
-        case .closed: return "暂无已关闭连接"
-        case .all: return "暂无连接记录"
+        case .active: return L("暂无活跃连接", "No active connections")
+        case .closed: return L("暂无已关闭连接", "No closed connections")
+        case .all: return L("暂无连接记录", "No connections")
         }
     }
 }
@@ -400,7 +400,7 @@ private struct ConnectionRowCard: View {
                 }
                 .buttonStyle(TactilePillButtonStyle())
                 .onHover { closeHovered = $0 }
-                .help("关闭此连接")
+                .help(L("关闭此连接", "Close connection"))
             }
         }
         .padding(.horizontal, 10)
@@ -504,7 +504,7 @@ private struct ConnectionDetailView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 10.5, weight: .bold))
-                        Text("连接列表")
+                        Text(L("连接列表", "Connections"))
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                     }
                     .padding(.horizontal, 10)
@@ -525,7 +525,7 @@ private struct ConnectionDetailView: View {
                 Spacer()
 
                 PillBadge(
-                    text: row.isActive ? "活跃连接" : "已关闭",
+                    text: row.isActive ? L("活跃连接", "Active") : L("已关闭", "Closed"),
                     tint: row.isActive ? Color(red: 0.18, green: 0.80, blue: 0.44) : .secondary
                 )
             }
@@ -573,40 +573,40 @@ private struct ConnectionDetailView: View {
                         }
                     }
 
-                    detailSection("路由与元数据", icon: "point.topleft.down.curvedto.point.bottomright.up") {
+                    detailSection(L("路由与元数据", "Routing & Metadata"), icon: "point.topleft.down.curvedto.point.bottomright.up") {
                         if conn.ipVersion > 0 {
-                            detailLine("IP 版本", "IPv\(conn.ipVersion)")
+                            detailLine(L("IP 版本", "IP Version"), "IPv\(conn.ipVersion)")
                         }
-                        detailLine("域名", conn.domain)
-                        detailLine("目标地址", conn.destination)
-                        detailLine("源地址", conn.source)
-                        detailLine("入站", conn.inbound)
-                        detailLine("入站类型", conn.inboundType)
-                        detailLine("匹配规则", conn.rule)
-                        detailLine("出站", conn.outbound)
-                        detailLine("出站类型", SingBoxFormatters.proxyDisplayType(conn.outboundType))
+                        detailLine(L("域名", "Domain"), conn.domain)
+                        detailLine(L("目标地址", "Destination"), conn.destination)
+                        detailLine(L("源地址", "Source"), conn.source)
+                        detailLine(L("入站", "Inbound"), conn.inbound)
+                        detailLine(L("入站类型", "Inbound Type"), conn.inboundType)
+                        detailLine(L("匹配规则", "Rule"), conn.rule)
+                        detailLine(L("出站", "Outbound"), conn.outbound)
+                        detailLine(L("出站类型", "Outbound Type"), SingBoxFormatters.proxyDisplayType(conn.outboundType))
                         if chain.count > 1 {
-                            detailLine("代理链", chain.joined(separator: " → "))
+                            detailLine(L("代理链", "Chain"), chain.joined(separator: " → "))
                         }
-                        detailLine("用户", conn.user)
+                        detailLine(L("用户", "User"), conn.user)
                     }
 
-                    detailSection("时间记录", icon: "clock") {
-                        detailLine("创建时间", SingBoxFormatters.formatDateTime(milliseconds: conn.createdAt))
+                    detailSection(L("时间记录", "Timestamps"), icon: "clock") {
+                        detailLine(L("创建时间", "Created"), SingBoxFormatters.formatDateTime(milliseconds: conn.createdAt))
                         if let closedAt = row.closedAt {
-                            detailLine("关闭时间", SingBoxFormatters.formatDateTime(milliseconds: closedAt))
-                            detailLine("持续时长", SingBoxFormatters.formatDurationMs(closedAt - conn.createdAt))
+                            detailLine(L("关闭时间", "Closed"), SingBoxFormatters.formatDateTime(milliseconds: closedAt))
+                            detailLine(L("持续时长", "Duration"), SingBoxFormatters.formatDurationMs(closedAt - conn.createdAt))
                         }
                     }
 
                     if let process = conn.processInfo {
-                        detailSection("进程信息", icon: "terminal") {
+                        detailSection(L("进程信息", "Process"), icon: "terminal") {
                             if !process.processPath.isEmpty {
-                                detailLine("进程路径", "\(process.processPath) (\(process.processId))")
+                                detailLine(L("进程路径", "Path"), "\(process.processPath) (\(process.processId))")
                             } else if process.processId > 0 {
                                 detailLine("PID", "\(process.processId)")
                             }
-                            detailLine("系统用户", process.userName)
+                            detailLine(L("系统用户", "OS User"), process.userName)
                         }
                     }
 
@@ -614,7 +614,7 @@ private struct ConnectionDetailView: View {
                         Button(action: onCloseConnection) {
                             HStack(spacing: 6) {
                                 Image(systemName: "xmark.circle.fill")
-                                Text("关闭此连接")
+                                Text(L("关闭此连接", "Close Connection"))
                             }
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .foregroundStyle(.red)

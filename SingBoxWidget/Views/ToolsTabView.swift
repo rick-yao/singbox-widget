@@ -149,12 +149,12 @@ private struct NetworkQualityToolCard: View {
                     // Config URL
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("测试配置 URL")
+                            Text(L("测试配置 URL", "Config URL"))
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Spacer()
                             if appState.networkQualityConfigURL != NetworkQualityTestRequest.defaultConfigURL && !isRunning {
-                                Button("恢复默认") {
+                                Button(L("恢复默认", "Reset")) {
                                     appState.setNetworkQualityConfigURL(NetworkQualityTestRequest.defaultConfigURL)
                                 }
                                 .buttonStyle(.plain)
@@ -201,7 +201,7 @@ private struct NetworkQualityToolCard: View {
 
                     // Max Runtime Selector
                     HStack(spacing: 8) {
-                        Text("最大时长")
+                        Text(L("最大时长", "Max Runtime"))
                             .font(.system(size: 11.5, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -211,7 +211,7 @@ private struct NetworkQualityToolCard: View {
                                 Button {
                                     appState.setNetworkQualityMaxRuntime(sec)
                                 } label: {
-                                    Text("\(sec) 秒")
+                                    Text(L("\(sec) 秒", "\(sec)s"))
                                         .font(.system(size: 11, weight: selected ? .semibold : .medium, design: .rounded))
                                         .foregroundStyle(selected ? .white : .secondary)
                                         .padding(.horizontal, 9)
@@ -235,7 +235,7 @@ private struct NetworkQualityToolCard: View {
                     // Serial & HTTP/3 Toggles
                     HStack(spacing: 14) {
                         HStack(spacing: 6) {
-                            Text("串行测速")
+                            Text(L("串行测速", "Serial Mode"))
                                 .font(.system(size: 11.5, weight: .medium, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Spacer(minLength: 0)
@@ -278,7 +278,7 @@ private struct NetworkQualityToolCard: View {
                         HStack(spacing: 6) {
                             Image(systemName: isRunning ? "stop.fill" : "play.fill")
                                 .font(.system(size: 11, weight: .bold))
-                            Text(isRunning ? "取消测速" : "开始网络质量测速")
+                            Text(isRunning ? L("取消测速", "Cancel Test") : L("开始网络质量测速", "Start Network Quality Test"))
                                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                         }
                         .foregroundStyle(isRunning ? Color.red : Color.white)
@@ -312,7 +312,7 @@ private struct NetworkQualityToolCard: View {
                             Image(systemName: "chart.bar.xaxis")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(Color.accentColor)
-                            Text("测试结果")
+                            Text(L("测试结果", "Results"))
                                 .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Spacer()
@@ -344,7 +344,7 @@ private struct NetworkQualityToolCard: View {
                         if let progress {
                             HStack(spacing: 8) {
                                 capacityTile(
-                                    title: "下载带宽",
+                                    title: L("下载带宽", "Download"),
                                     icon: "arrow.down.left",
                                     tint: downloadTint,
                                     value: progress.downloadCapacity > 0
@@ -357,7 +357,7 @@ private struct NetworkQualityToolCard: View {
                                 )
 
                                 capacityTile(
-                                    title: "上传带宽",
+                                    title: L("上传带宽", "Upload"),
                                     icon: "arrow.up.right",
                                     tint: uploadTint,
                                     value: progress.uploadCapacity > 0
@@ -372,13 +372,13 @@ private struct NetworkQualityToolCard: View {
 
                             VStack(spacing: 6) {
                                 metricRow(
-                                    label: "空闲延迟",
+                                    label: L("空闲延迟", "Idle Latency"),
                                     value: progress.idleLatencyMs > 0 ? "\(progress.idleLatencyMs) ms" : "--",
                                     pending: false,
                                     accuracy: nil
                                 )
                                 metricRow(
-                                    label: "下载 RPM",
+                                    label: L("下载 RPM", "Download RPM"),
                                     value: progress.downloadRPM > 0 ? "\(progress.downloadRPM)" : "--",
                                     pending: isRunning && !finished && phase == 1,
                                     accuracy: finished && progress.downloadRPM > 0
@@ -386,7 +386,7 @@ private struct NetworkQualityToolCard: View {
                                         : nil
                                 )
                                 metricRow(
-                                    label: "上传 RPM",
+                                    label: L("上传 RPM", "Upload RPM"),
                                     value: progress.uploadRPM > 0 ? "\(progress.uploadRPM)" : "--",
                                     pending: isRunning && !finished && phase == 2,
                                     accuracy: finished && progress.uploadRPM > 0
@@ -398,7 +398,7 @@ private struct NetworkQualityToolCard: View {
                             HStack(spacing: 8) {
                                 ProgressView()
                                     .controlSize(.small)
-                                Text("正在获取测速配置并建立连接…")
+                                Text(L("正在获取测速配置并建立连接…", "Fetching test config and connecting…"))
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                             }
@@ -545,12 +545,12 @@ private struct STUNToolCard: View {
                 VStack(alignment: .leading, spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("STUN 服务器")
+                            Text(L("STUN 服务器", "STUN Server"))
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Spacer()
                             if appState.stunServer != STUNTestRequest.defaultServer && !isRunning {
-                                Button("恢复默认") {
+                                Button(L("恢复默认", "Reset")) {
                                     appState.setSTUNServer(STUNTestRequest.defaultServer)
                                 }
                                 .buttonStyle(.plain)
@@ -604,7 +604,7 @@ private struct STUNToolCard: View {
                         HStack(spacing: 6) {
                             Image(systemName: isRunning ? "stop.fill" : "play.fill")
                                 .font(.system(size: 11, weight: .bold))
-                            Text(isRunning ? "取消检测" : "开始 STUN / NAT 检测")
+                            Text(isRunning ? L("取消检测", "Cancel Test") : L("开始 STUN / NAT 检测", "Start STUN / NAT Test"))
                                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                         }
                         .foregroundStyle(isRunning ? Color.red : Color.white)
@@ -638,7 +638,7 @@ private struct STUNToolCard: View {
                             Image(systemName: "network.badge.shield.half.filled")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(Color.accentColor)
-                            Text("检测结果")
+                            Text(L("检测结果", "Results"))
                                 .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Spacer()
@@ -670,7 +670,7 @@ private struct STUNToolCard: View {
 
                         if let progress {
                             HStack(spacing: 6) {
-                                Text("公网出口地址")
+                                Text(L("公网出口地址", "External Address"))
                                     .font(.system(size: 11.5, weight: .medium))
                                     .foregroundStyle(.secondary)
                                 Spacer()
@@ -683,7 +683,7 @@ private struct STUNToolCard: View {
                                         size: 22,
                                         iconSize: 10,
                                         tint: copiedExternal ? Color(red: 0.18, green: 0.80, blue: 0.44) : .secondary,
-                                        helpText: "复制公网出口地址"
+                                        helpText: L("复制公网出口地址", "Copy external address")
                                     ) {
                                         NSPasteboard.general.clearContents()
                                         NSPasteboard.general.setString(progress.externalAddr, forType: .string)
@@ -697,15 +697,15 @@ private struct STUNToolCard: View {
 
                             if progress.isFinal && !progress.natTypeSupported {
                                 HStack {
-                                    Text("NAT 类型检测")
+                                    Text(L("NAT 类型检测", "NAT Detection"))
                                         .font(.system(size: 11.5, weight: .medium))
                                         .foregroundStyle(.secondary)
                                     Spacer()
-                                    PillBadge(text: "服务器不支持", tint: .secondary)
+                                    PillBadge(text: L("服务器不支持", "Unsupported"), tint: .secondary)
                                 }
                             } else {
                                 HStack {
-                                    Text("NAT 映射")
+                                    Text(L("NAT 映射", "NAT Mapping"))
                                         .font(.system(size: 11.5, weight: .medium))
                                         .foregroundStyle(.secondary)
                                     Spacer()
@@ -725,7 +725,7 @@ private struct STUNToolCard: View {
                                 }
 
                                 HStack {
-                                    Text("NAT 过滤")
+                                    Text(L("NAT 过滤", "NAT Filtering"))
                                         .font(.system(size: 11.5, weight: .medium))
                                         .foregroundStyle(.secondary)
                                     Spacer()
@@ -748,7 +748,7 @@ private struct STUNToolCard: View {
                             HStack(spacing: 8) {
                                 ProgressView()
                                     .controlSize(.small)
-                                Text("正在连接 STUN 服务器探测…")
+                                Text(L("正在连接 STUN 服务器探测…", "Probing STUN server…"))
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                             }
@@ -813,13 +813,13 @@ private func outboundSelectorRow(
     action: @escaping () -> Void
 ) -> some View {
     HStack(spacing: 8) {
-        Text("出站节点")
+        Text(L("出站节点", "Outbound"))
             .font(.system(size: 11.5, weight: .medium, design: .rounded))
             .foregroundStyle(.secondary)
         Spacer()
         Button(action: action) {
             HStack(spacing: 5) {
-                Text(selectedTag.isEmpty ? "默认路由" : selectedTag)
+                Text(selectedTag.isEmpty ? L("默认路由", "Default Route") : selectedTag)
                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(selectedTag.isEmpty ? Color.primary : Color.accentColor)
                     .lineLimit(1)
@@ -875,7 +875,7 @@ private struct OutboundPickerView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 10.5, weight: .bold))
-                        Text("返回工具")
+                        Text(L("返回工具", "Tools"))
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                     }
                     .padding(.horizontal, 10)
@@ -895,21 +895,21 @@ private struct OutboundPickerView: View {
 
                 Spacer()
 
-                Text("选择出站节点")
+                Text(L("选择出站节点", "Select Outbound"))
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14)
             .padding(.top, 2)
 
-            GlassSearchField(placeholder: "搜索出站名称或协议…", text: $searchText)
+            GlassSearchField(placeholder: L("搜索出站名称或协议…", "Search outbound tag or protocol…"), text: $searchText)
                 .padding(.horizontal, 14)
 
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 6) {
                     outboundRow(
-                        title: "默认路由",
-                        subtitle: "按 sing-box 当前路由规则自动选择",
+                        title: L("默认路由", "Default Route"),
+                        subtitle: L("按 sing-box 当前路由规则自动选择", "Automatically chosen by current sing-box routing rules"),
                         delay: 0,
                         isSelected: selectedTag.isEmpty
                     ) {

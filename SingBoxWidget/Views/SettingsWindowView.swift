@@ -9,10 +9,17 @@ struct SettingsWindowView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     enum SettingsSection: String, CaseIterable, Identifiable {
-        case servers = "远程实例"
-        case general = "通用设置"
+        case servers
+        case general
 
         var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .servers: return L("远程实例", "Servers")
+            case .general: return L("通用设置", "General")
+            }
+        }
 
         var icon: String {
             switch self {
@@ -60,7 +67,10 @@ struct SettingsWindowView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .id(appState.resolvedLanguage)
         }
+        .environment(\.appLanguage, appState.resolvedLanguage)
+        .environment(\.locale, appState.resolvedLanguage.locale)
         .frame(minWidth: 720, idealWidth: 820, minHeight: 520, idealHeight: 580)
     }
 
@@ -98,7 +108,7 @@ struct SettingsWindowView: View {
                         HStack(spacing: 5.5) {
                             Image(systemName: section.icon)
                                 .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
-                            Text(section.rawValue)
+                            Text(section.title)
                                 .font(.system(size: 12, weight: isSelected ? .semibold : .medium, design: .rounded))
                             if section == .servers && !appState.servers.isEmpty {
                                 Text("\(appState.servers.count)")
@@ -238,7 +248,7 @@ private struct ServersSettingsView: View {
 
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
-                    Text("已配置实例")
+                    Text(L("已配置实例", "Saved Servers"))
                         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(.secondary)
 
@@ -254,7 +264,7 @@ private struct ServersSettingsView: View {
                         HStack(spacing: 3.5) {
                             Image(systemName: "plus")
                                 .font(.system(size: 10, weight: .bold))
-                            Text("新增")
+                            Text(L("新增", "Add"))
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                         }
                         .foregroundStyle(Color.accentColor)
@@ -272,7 +282,7 @@ private struct ServersSettingsView: View {
                     }
                     .buttonStyle(TactilePillButtonStyle())
                     .onHover { addButtonHovered = $0 }
-                    .help("新增远程实例")
+                    .help(L("新增远程实例", "Add remote server"))
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 14)
@@ -284,7 +294,7 @@ private struct ServersSettingsView: View {
                             Image(systemName: "tray")
                                 .font(.system(size: 20, weight: .medium))
                                 .foregroundStyle(.tertiary)
-                            Text("暂无已保存实例")
+                            Text(L("暂无已保存实例", "No saved servers"))
                                 .font(.system(size: 12, weight: .medium, design: .rounded))
                                 .foregroundStyle(.secondary)
                         }
@@ -355,7 +365,7 @@ private struct ServersSettingsView: View {
                         size: 28,
                         iconSize: 11.5,
                         tint: (isCreatingNew || selectedServerId == nil) ? .secondary : .red,
-                        helpText: "删除选中实例"
+                        helpText: L("删除选中实例", "Delete selected server")
                     ) {
                         deleteSelected()
                     }
@@ -365,7 +375,7 @@ private struct ServersSettingsView: View {
                     Spacer()
 
                     sidebarActionPill(
-                        title: "导入",
+                        title: L("导入", "Import"),
                         icon: "square.and.arrow.down",
                         isHovered: $importHovered,
                         disabled: false,
@@ -373,7 +383,7 @@ private struct ServersSettingsView: View {
                     )
 
                     sidebarActionPill(
-                        title: "导出",
+                        title: L("导出", "Export"),
                         icon: "square.and.arrow.up",
                         isHovered: $exportHovered,
                         disabled: appState.servers.isEmpty,
@@ -445,11 +455,11 @@ private struct ServersSettingsView: View {
             }
 
             VStack(spacing: 5) {
-                Text("未选择远程实例")
+                Text(L("未选择远程实例", "No Server Selected"))
                     .font(.system(size: 15.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary)
 
-                Text("点击左侧列表中的实例即可进入编辑，或新增一个远程 sing-box 实例。")
+                Text(L("点击左侧列表中的实例即可进入编辑，或新增一个远程 sing-box 实例。", "Select a server from the list to edit it, or add a new remote sing-box server."))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -464,7 +474,7 @@ private struct ServersSettingsView: View {
             } label: {
                 HStack(spacing: 5.5) {
                     Image(systemName: "plus.circle.fill")
-                    Text("新增远程实例")
+                    Text(L("新增远程实例", "Add Remote Server"))
                 }
                 .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
@@ -505,11 +515,11 @@ private struct ServersSettingsView: View {
                     )
 
                     VStack(alignment: .leading, spacing: 2.5) {
-                        Text(isCreatingNew ? "新增远程实例" : "编辑远程实例")
+                        Text(isCreatingNew ? L("新增远程实例", "Add Remote Server") : L("编辑远程实例", "Edit Remote Server"))
                             .font(.system(size: 16.5, weight: .bold, design: .rounded))
                         Text(
                             normalizedEditURL.isEmpty
-                                ? "填写远程 sing-box 后端地址与认证密钥"
+                                ? L("填写远程 sing-box 后端地址与认证密钥", "Enter the remote sing-box backend URL and optional Secret Key")
                                 : ServerConfig.connectURLString(for: editURL)
                         )
                         .font(.system(size: 11.5, design: normalizedEditURL.isEmpty ? .default : .monospaced))
@@ -527,7 +537,7 @@ private struct ServersSettingsView: View {
                             HStack(spacing: 4) {
                                 Image(systemName: "bolt.fill")
                                     .font(.system(size: 10))
-                                Text("设为当前实例")
+                                Text(L("设为当前实例", "Set Active"))
                                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                             }
                             .foregroundStyle(Color.accentColor)
@@ -547,7 +557,7 @@ private struct ServersSettingsView: View {
                     } else if isCurrentActive {
                         HStack(spacing: 5) {
                             StatusDotView(color: appState.menuBarIndicator.color, size: 6.5)
-                            Text("当前活跃")
+                            Text(L("当前活跃", "Active"))
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                                 .foregroundStyle(appState.menuBarIndicator.color)
                         }
@@ -564,15 +574,15 @@ private struct ServersSettingsView: View {
                 CardContainer(padding: 15, cornerRadius: 15) {
                     VStack(alignment: .leading, spacing: 13) {
                         modernInputField(
-                            title: "实例名称",
-                            tag: "选填",
+                            title: L("实例名称", "Server Name"),
+                            tag: L("选填", "Optional"),
                             icon: "tag.fill",
                             field: .name
                         ) {
                             TextField(
                                 "",
                                 text: $editName,
-                                prompt: Text(verbatim: "例如：家里软路由 / 东京 VPS")
+                                prompt: Text(verbatim: L("例如：家里软路由 / 东京 VPS", "e.g. Home Router / Tokyo VPS"))
                                     .foregroundStyle(Color(nsColor: .placeholderTextColor))
                             )
                             .labelsHidden()
@@ -582,8 +592,8 @@ private struct ServersSettingsView: View {
                         }
 
                         modernInputField(
-                            title: "后端地址 URL",
-                            tag: "必填",
+                            title: L("后端地址 URL", "Backend URL"),
+                            tag: L("必填", "Required"),
                             tagTint: .accentColor,
                             icon: "network",
                             field: .url
@@ -591,7 +601,7 @@ private struct ServersSettingsView: View {
                             TextField(
                                 "",
                                 text: $editURL,
-                                prompt: Text(verbatim: "例如：192.168.1.2:9090 或 https://box.example.com")
+                                prompt: Text(verbatim: L("例如：192.168.1.2:9090 或 https://box.example.com", "e.g. 192.168.1.2:9090 or https://box.example.com"))
                                     .foregroundStyle(Color(nsColor: .placeholderTextColor))
                             )
                             .labelsHidden()
@@ -602,7 +612,7 @@ private struct ServersSettingsView: View {
 
                         modernInputField(
                             title: "Secret Key",
-                            tag: "选填",
+                            tag: L("选填", "Optional"),
                             icon: "key.fill",
                             field: .secret
                         ) {
@@ -634,7 +644,7 @@ private struct ServersSettingsView: View {
                                     size: 26,
                                     iconSize: 11,
                                     tint: secretJustPasted ? Color(red: 0.18, green: 0.80, blue: 0.44) : .secondary,
-                                    helpText: "从剪贴板粘贴 Secret Key"
+                                    helpText: L("从剪贴板粘贴 Secret Key", "Paste Secret Key from clipboard")
                                 ) {
                                     if let pasted = NSPasteboard.general.string(forType: .string) {
                                         editSecret = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -654,7 +664,7 @@ private struct ServersSettingsView: View {
                                     size: 26,
                                     iconSize: 11,
                                     tint: .secondary,
-                                    helpText: showSecret ? "隐藏密钥" : "显示密钥"
+                                    helpText: showSecret ? L("隐藏密钥", "Hide key") : L("显示密钥", "Show key")
                                 ) {
                                     showSecret.toggle()
                                 }
@@ -674,9 +684,9 @@ private struct ServersSettingsView: View {
                         )
 
                         VStack(alignment: .leading, spacing: 2.5) {
-                            Text("允许不安全 / 自签 TLS 证书")
+                            Text(L("允许不安全 / 自签 TLS 证书", "Allow Self-Signed / Insecure TLS Certificates"))
                                 .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                            Text("仅在使用自签证书的 HTTPS 反代后端时开启；默认关闭以严格校验证书。")
+                            Text(L("仅在使用自签证书的 HTTPS 反代后端时开启；默认关闭以严格校验证书。", "Enable only for HTTPS backends using self-signed certificates; disabled by default."))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
@@ -710,7 +720,7 @@ private struct ServersSettingsView: View {
                                     .font(.system(size: 11.5, weight: .semibold))
                                     .foregroundStyle(Color.accentColor)
                             }
-                            Text("测试连接")
+                            Text(L("测试连接", "Test Connection"))
                                 .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                         }
                         .padding(.horizontal, 14)
@@ -745,7 +755,7 @@ private struct ServersSettingsView: View {
                                 clearSelection()
                             }
                         } label: {
-                            Text("取消")
+                            Text(L("取消", "Cancel"))
                                 .font(.system(size: 12.5, weight: .medium, design: .rounded))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
@@ -764,7 +774,7 @@ private struct ServersSettingsView: View {
                         HStack(spacing: 5) {
                             Image(systemName: isCreatingNew ? "plus.circle.fill" : "checkmark.circle.fill")
                                 .font(.system(size: 12))
-                            Text(isCreatingNew ? "添加并保存" : "保存修改")
+                            Text(isCreatingNew ? L("添加并保存", "Add & Save") : L("保存修改", "Save Changes"))
                                 .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                         }
                         .foregroundStyle(.white)
@@ -870,7 +880,7 @@ private struct ServersSettingsView: View {
                 HStack(spacing: 9) {
                     ProgressView()
                         .controlSize(.small)
-                    Text("正在测试连接 \(ServerConfig.connectURLString(for: editURL))…")
+                    Text(L("正在测试连接 \(ServerConfig.connectURLString(for: editURL))…", "Testing connection to \(ServerConfig.connectURLString(for: editURL))…"))
                         .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -975,7 +985,9 @@ private struct ServersSettingsView: View {
         let wasCreating = isCreatingNew
         appState.upsertServer(config, makeActiveIfFirst: true)
         selectForEditing(config.id)
-        feedbackMessage = wasCreating ? "已添加远程实例「\(config.displayName)」" : "已保存修改"
+        feedbackMessage = wasCreating
+            ? L("已添加远程实例「\(config.displayName)」", "Added remote server \"\(config.displayName)\"")
+            : L("已保存修改", "Changes saved")
     }
 
     private func deleteSelected() {
@@ -1008,10 +1020,13 @@ private struct ServersSettingsView: View {
                 let (version, status) = try await DaemonClient.testConnection(server: probe, timeoutSeconds: 8)
                 guard !Task.isCancelled else { return }
                 let verLabel = version.version.isEmpty ? "" : "sing-box \(version.version) · "
-                testState = .success("连接成功（\(verLabel)服务状态：\(status.status.displayTitle)）")
+                testState = .success(L(
+                    "连接成功（\(verLabel)服务状态：\(status.status.displayTitle)）",
+                    "Connected (\(verLabel)Status: \(status.status.displayTitle))"
+                ))
             } catch {
                 guard !Task.isCancelled else { return }
-                testState = .failure("连接失败：\(error.localizedDescription)")
+                testState = .failure(L("连接失败：\(error.localizedDescription)", "Connection failed: \(error.localizedDescription)"))
             }
         }
     }
@@ -1020,14 +1035,17 @@ private struct ServersSettingsView: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "singbox-servers.json"
-        panel.title = "导出远程实例配置"
+        panel.title = L("导出远程实例配置", "Export Remote Servers")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let data = try appState.exportServersData()
             try data.write(to: url, options: [.atomic])
-            feedbackMessage = "已导出 \(appState.servers.count) 个实例到 \(url.lastPathComponent)"
+            feedbackMessage = L(
+                "已导出 \(appState.servers.count) 个实例到 \(url.lastPathComponent)",
+                "Exported \(appState.servers.count) server(s) to \(url.lastPathComponent)"
+            )
         } catch {
-            feedbackMessage = "导出失败：\(error.localizedDescription)"
+            feedbackMessage = L("导出失败：\(error.localizedDescription)", "Export failed: \(error.localizedDescription)")
         }
     }
 
@@ -1035,15 +1053,15 @@ private struct ServersSettingsView: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
-        panel.title = "导入远程实例配置"
+        panel.title = L("导入远程实例配置", "Import Remote Servers")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let data = try Data(contentsOf: url)
             let count = try appState.importServersData(data)
-            feedbackMessage = "成功导入 \(count) 个远程实例配置"
+            feedbackMessage = L("成功导入 \(count) 个远程实例配置", "Imported \(count) remote server(s)")
             clearSelection(keepFeedback: true)
         } catch {
-            feedbackMessage = "导入失败：\(error.localizedDescription)"
+            feedbackMessage = L("导入失败：\(error.localizedDescription)", "Import failed: \(error.localizedDescription)")
         }
     }
 }
@@ -1081,7 +1099,7 @@ private struct SettingsServerRowCard: View {
                             .lineLimit(1)
 
                         if isActive {
-                            PillBadge(text: "当前", tint: activeColor)
+                            PillBadge(text: L("当前", "Active"), tint: activeColor)
                         }
                     }
 
@@ -1123,15 +1141,15 @@ private struct SettingsServerRowCard: View {
         .onHover { isHovered = $0 }
         .contextMenu {
             if !isActive {
-                Button("设为当前实例") {
+                Button(L("设为当前实例", "Set as Active")) {
                     onSetActive()
                 }
             }
-            Button("编辑实例") {
+            Button(L("编辑实例", "Edit Server")) {
                 onSelect()
             }
             Divider()
-            Button("删除实例", role: .destructive) {
+            Button(L("删除实例", "Delete Server"), role: .destructive) {
                 onDelete()
             }
         }
@@ -1190,6 +1208,76 @@ private struct GeneralSettingsView: View {
 
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 13) {
+                // Language Preference Card
+                CardContainer(padding: 15, cornerRadius: 15) {
+                    HStack(spacing: 12) {
+                        IconSquircleBadge(
+                            systemImage: "globe",
+                            tint: Color(red: 0.35, green: 0.45, blue: 0.98),
+                            size: 34,
+                            iconSize: 15
+                        )
+
+                        VStack(alignment: .leading, spacing: 2.5) {
+                            HStack(spacing: 6) {
+                                Text(L("界面语言", "Language"))
+                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                if appState.languagePreference == .system {
+                                    PillBadge(text: appState.resolvedLanguage.nativeName, tint: .secondary)
+                                }
+                            }
+                            Text(L("默认跟随系统语言；若系统非中英文则自动使用英文。", "Follows system language by default; uses English for other languages."))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer(minLength: 10)
+
+                        HStack(spacing: 3) {
+                            ForEach(AppLanguagePreference.allCases) { option in
+                                let isSelected = appState.languagePreference == option
+                                Button {
+                                    withAnimation(.snappy(duration: 0.2)) {
+                                        appState.setLanguagePreference(option)
+                                    }
+                                } label: {
+                                    Text(option.displayTitle)
+                                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium, design: .rounded))
+                                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                                        .padding(.horizontal, 9.5)
+                                        .padding(.vertical, 5)
+                                        .background {
+                                            if isSelected {
+                                                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                                    .fill(isDark ? Color.white.opacity(0.16) : Color.white.opacity(0.92))
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                                            .strokeBorder(
+                                                                Color.white.opacity(isDark ? 0.20 : 0.85),
+                                                                lineWidth: 0.5
+                                                            )
+                                                    )
+                                                    .shadow(
+                                                        color: Color.black.opacity(isDark ? 0.22 : 0.07),
+                                                        radius: 2.5,
+                                                        x: 0,
+                                                        y: 1
+                                                    )
+                                            }
+                                        }
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(3)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(isDark ? Color.black.opacity(0.24) : Color.black.opacity(0.055))
+                        )
+                    }
+                }
+
                 // Menu Bar Display Card
                 CardContainer(padding: 15, cornerRadius: 15) {
                     HStack(spacing: 12) {
@@ -1201,9 +1289,9 @@ private struct GeneralSettingsView: View {
                         )
 
                         VStack(alignment: .leading, spacing: 2.5) {
-                            Text("隐藏速度")
+                            Text(L("隐藏速度", "Hide Menu Bar Speed"))
                                 .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            Text("开启后顶部菜单栏仅显示状态图标，不再显示实时上下行速度。")
+                            Text(L("开启后顶部菜单栏仅显示状态图标，不再显示实时上下行速度。", "Show only the status icon in the menu bar without live uplink/downlink speeds."))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(.secondary)
                         }
@@ -1232,9 +1320,9 @@ private struct GeneralSettingsView: View {
                             )
 
                             VStack(alignment: .leading, spacing: 2.5) {
-                                Text("开机自动启动")
+                                Text(L("开机自动启动", "Launch at Login"))
                                     .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                Text("登录 macOS 时自动在顶部菜单栏启动 SingBox Widget。")
+                                Text(L("登录 macOS 时自动在顶部菜单栏启动 SingBox Widget。", "Automatically launch SingBox Widget in the menu bar when signing in to macOS."))
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                             }
@@ -1255,7 +1343,10 @@ private struct GeneralSettingsView: View {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.orange)
-                                Text("请在「系统设置 → 通用 → 登录项」中允许 SingBox Widget 在后台运行。")
+                                Text(L(
+                                    "请在「系统设置 → 通用 → 登录项」中允许 SingBox Widget 在后台运行。",
+                                    "Allow SingBox Widget in System Settings → General → Login Items."
+                                ))
                                     .font(.system(size: 11))
                                     .foregroundStyle(.orange)
                             }
@@ -1281,9 +1372,9 @@ private struct GeneralSettingsView: View {
                         )
 
                         VStack(alignment: .leading, spacing: 2.5) {
-                            Text("废弃配置警告提醒")
+                            Text(L("废弃配置警告提醒", "Deprecated Config Warnings"))
                                 .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            Text("开启后当远程 sing-box 使用即将废弃的配置项时，在弹窗顶部展示迁移提醒。")
+                            Text(L("开启后当远程 sing-box 使用即将废弃的配置项时，在弹窗顶部展示迁移提醒。", "Show a banner in the popover when the remote sing-box uses deprecated options."))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(.secondary)
                         }
@@ -1312,9 +1403,9 @@ private struct GeneralSettingsView: View {
                             )
 
                             VStack(alignment: .leading, spacing: 2.5) {
-                                Text("本地配置存储")
+                                Text(L("本地配置存储", "Local Configuration"))
                                     .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                Text("所有远程实例与 Secret Key 均以 0600 权限（仅当前用户可读）保存在本地。")
+                                Text(L("所有远程实例与 Secret Key 均以 0600 权限（仅当前用户可读）保存在本地。", "All remote servers and Secret Keys are stored locally with 0600 permissions (current user only)."))
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
                             }
@@ -1336,7 +1427,7 @@ private struct GeneralSettingsView: View {
                                 size: 26,
                                 iconSize: 11,
                                 tint: copiedPath ? Color(red: 0.18, green: 0.80, blue: 0.44) : .secondary,
-                                helpText: "复制配置文件路径"
+                                helpText: L("复制配置文件路径", "Copy configuration file path")
                             ) {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(configPath, forType: .string)
@@ -1371,7 +1462,7 @@ private struct GeneralSettingsView: View {
                                 Image(systemName: "folder.fill")
                                     .font(.system(size: 11))
                                     .foregroundStyle(Color.accentColor)
-                                Text("在访达中显示配置文件")
+                                Text(L("在访达中显示配置文件", "Reveal Config File in Finder"))
                                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                             }
                             .padding(.horizontal, 12)
@@ -1415,7 +1506,10 @@ private struct GeneralSettingsView: View {
                                 PillBadge(text: appVersion.shortDisplay, tint: .accentColor)
                                 PillBadge(text: "Build \(appVersion.buildNumber)", tint: .secondary)
                             }
-                            Text("原生 SwiftUI 菜单栏控制台 · sing-box daemon.StartedService (gRPC-Web)")
+                            Text(L(
+                                "原生 SwiftUI 菜单栏控制台 · sing-box daemon.StartedService (gRPC-Web)",
+                                "Native SwiftUI Menu Bar Controller · sing-box daemon.StartedService (gRPC-Web)"
+                            ))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
@@ -1427,7 +1521,7 @@ private struct GeneralSettingsView: View {
                             size: 28,
                             iconSize: 11.5,
                             tint: copiedVersion ? Color(red: 0.18, green: 0.80, blue: 0.44) : .secondary,
-                            helpText: "复制版本与系统信息"
+                            helpText: L("复制版本与系统信息", "Copy version & system info")
                         ) {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(appVersion.diagnosticSummary, forType: .string)

@@ -302,7 +302,10 @@ public final class DaemonClient: Sendable {
             }
             group.addTask {
                 try await Task.sleep(nanoseconds: UInt64(timeoutSeconds * 1_000_000_000))
-                throw GRPCWebError.grpc(code: .deadlineExceeded, message: "连接超时（\(Int(timeoutSeconds)) 秒）")
+                throw GRPCWebError.grpc(
+                    code: .deadlineExceeded,
+                    message: L("连接超时（\(Int(timeoutSeconds)) 秒）", "Connection timed out (\(Int(timeoutSeconds))s)")
+                )
             }
 
             guard let result = try await group.next() else {

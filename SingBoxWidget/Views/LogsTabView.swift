@@ -62,7 +62,7 @@ struct LogsTabView: View {
 
         return VStack(spacing: 7) {
             HStack(spacing: 7) {
-                GlassSearchField(placeholder: "搜索日志关键词…", text: $searchText)
+                GlassSearchField(placeholder: L("搜索日志关键词…", "Search logs…"), text: $searchText)
 
                 // Pause / Auto-Scroll Toggle (persisted)
                 HoverIconButton(
@@ -70,7 +70,7 @@ struct LogsTabView: View {
                     size: 30,
                     iconSize: 11,
                     tint: appState.logAutoScroll ? .primary : Color(red: 0.98, green: 0.65, blue: 0.16),
-                    helpText: appState.logAutoScroll ? "暂停自动滚动" : "恢复自动滚动"
+                    helpText: appState.logAutoScroll ? L("暂停自动滚动", "Pause auto-scroll") : L("恢复自动滚动", "Resume auto-scroll")
                 ) {
                     toggleAutoScroll()
                 }
@@ -80,14 +80,14 @@ struct LogsTabView: View {
                     Button {
                         copyFilteredLogs(entries)
                     } label: {
-                        Label("复制当前日志到剪贴板", systemImage: "doc.on.doc")
+                        Label(L("复制当前日志到剪贴板", "Copy Visible Logs"), systemImage: "doc.on.doc")
                     }
                     .disabled(entries.isEmpty)
 
                     Button {
                         exportFilteredLogs(entries)
                     } label: {
-                        Label("导出日志到文件…", systemImage: "square.and.arrow.down")
+                        Label(L("导出日志到文件…", "Export Logs to File…"), systemImage: "square.and.arrow.down")
                     }
                     .disabled(entries.isEmpty)
 
@@ -97,7 +97,7 @@ struct LogsTabView: View {
                         frozenEntries = nil
                         appState.clearLogs()
                     } label: {
-                        Label("清空后端日志", systemImage: "trash")
+                        Label(L("清空后端日志", "Clear Server Logs"), systemImage: "trash")
                     }
                 } label: {
                     Image(systemName: copiedFeedback ? "checkmark" : "ellipsis")
@@ -119,7 +119,7 @@ struct LogsTabView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .help("导出或清空日志")
+                .help(L("导出或清空日志", "Export or clear logs"))
             }
 
             HStack(spacing: 7) {
@@ -142,14 +142,14 @@ struct LogsTabView: View {
                         toggleAutoScroll()
                     } label: {
                         PillBadge(
-                            text: pausedNewCount > 0 ? "已暂停 +\(pausedNewCount)" : "已暂停",
+                            text: pausedNewCount > 0 ? L("已暂停 +\(pausedNewCount)", "Paused +\(pausedNewCount)") : L("已暂停", "Paused"),
                             tint: Color(red: 0.98, green: 0.65, blue: 0.16)
                         )
                     }
                     .buttonStyle(TactilePillButtonStyle())
-                    .help("点击恢复自动滚动")
+                    .help(L("点击恢复自动滚动", "Click to resume auto-scroll"))
                 } else {
-                    Text("\(entries.count) 条")
+                    Text(L("\(entries.count) 条", "\(entries.count) lines"))
                         .font(.system(size: 10.5, weight: .medium, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -168,7 +168,7 @@ struct LogsTabView: View {
         if !appState.logsLoaded && appState.logsError == nil && sourceEntries.isEmpty {
             VStack(spacing: 10) {
                 ProgressView()
-                Text("正在订阅实时日志流…")
+                Text(L("正在订阅实时日志流…", "Subscribing to live logs…"))
                     .font(.system(size: 12.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
@@ -183,7 +183,7 @@ struct LogsTabView: View {
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(.orange)
                 }
-                Text("日志流连接异常")
+                Text(L("日志流连接异常", "Log Stream Error"))
                     .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(.secondary)
                 Text(err)
@@ -203,7 +203,7 @@ struct LogsTabView: View {
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
-                Text(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "暂无日志记录" : "没有匹配的日志")
+                Text(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? L("暂无日志记录", "No logs yet") : L("没有匹配的日志", "No matching logs"))
                     .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(.secondary)
             }
@@ -289,12 +289,12 @@ struct LogsTabView: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
         panel.nameFieldStringValue = SingBoxFormatters.logExportFileName()
-        panel.title = "导出 sing-box 日志"
+        panel.title = L("导出 sing-box 日志", "Export sing-box Logs")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try text.write(to: url, atomically: true, encoding: .utf8)
         } catch {
-            appState.presentToast("导出日志失败：\(error.localizedDescription)")
+            appState.presentToast(L("导出日志失败：\(error.localizedDescription)", "Failed to export logs: \(error.localizedDescription)"))
         }
     }
 
@@ -343,7 +343,7 @@ private struct LogLevelFilterButton: View {
                 Image(systemName: "line.3.horizontal.decrease.circle")
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(tint)
-                Text("级别：\(currentPreference.displayTitle(defaultLevel: defaultLevel))")
+                Text(L("级别：\(currentPreference.displayTitle(defaultLevel: defaultLevel))", "Level: \(currentPreference.displayTitle(defaultLevel: defaultLevel))"))
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down")
@@ -388,7 +388,7 @@ private struct LogWrapToggleButton: View {
             HStack(spacing: 4) {
                 Image(systemName: "text.word.spacing")
                     .font(.system(size: 10, weight: .semibold))
-                Text("自动换行")
+                Text(L("自动换行", "Wrap"))
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
             }
             .foregroundStyle(isWrapped ? Color.accentColor : Color.secondary)
@@ -439,7 +439,7 @@ private struct LogLineRowView: View, Equatable {
             .frame(maxWidth: wrapLines ? .infinity : nil, alignment: .leading)
             .textSelection(.enabled)
             .contextMenu {
-                Button("复制此行日志") {
+                Button(L("复制此行日志", "Copy Log Line")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(entry.plainText, forType: .string)
                 }

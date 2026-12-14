@@ -27,11 +27,11 @@ public extension MenuBarStatusIndicator {
 
     var title: String {
         switch self {
-        case .running: return "运行中"
-        case .connecting: return "连接中"
-        case .stopped: return "未运行"
-        case .error: return "连接异常"
-        case .noServer: return "未配置"
+        case .running: return L("运行中", "Running")
+        case .connecting: return L("连接中", "Connecting")
+        case .stopped: return L("未运行", "Stopped")
+        case .error: return L("连接异常", "Error")
+        case .noServer: return L("未配置", "No Server")
         }
     }
 }

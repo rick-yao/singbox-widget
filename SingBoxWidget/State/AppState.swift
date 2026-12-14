@@ -16,11 +16,11 @@ public enum PopoverTab: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .overview: return "概览"
-        case .groups: return "节点"
-        case .connections: return "连接"
-        case .logs: return "日志"
-        case .tools: return "工具"
+        case .overview: return L("概览", "Overview")
+        case .groups: return L("节点", "Groups")
+        case .connections: return L("连接", "Connections")
+        case .logs: return L("日志", "Logs")
+        case .tools: return L("工具", "Tools")
         case .tailscale: return "Tailscale"
         }
     }
@@ -137,6 +137,8 @@ public final class AppState {
 
     public var toastError: String?
     public var launchAtLogin: Bool = false
+    public private(set) var languagePreference: AppLanguagePreference = .system
+    public private(set) var resolvedLanguage: ResolvedLanguage = Localization.currentLanguage
     public private(set) var hideMenuBarSpeed: Bool = false
     public private(set) var connectionStateFilter: ConnectionStateFilter = .active
     public private(set) var connectionSortMode: ConnectionSortMode = .date
@@ -151,6 +153,7 @@ public final class AppState {
     public private(set) var networkQualityMaxRuntime: Int32 = 20
     public private(set) var stunServer: String = STUNTestRequest.defaultServer
 
+    private static let languagePreferenceKey = "appLanguagePreference"
     private static let hideMenuBarSpeedKey = "hideMenuBarSpeed"
     private static let connectionStateFilterKey = "connectionStateFilter"
     private static let connectionSortModeKey = "connectionSortMode"
@@ -245,6 +248,11 @@ public final class AppState {
         self.store = store
         self.defaults = defaults
         self.launchAtLogin = LaunchAtLoginManager.shared.isEnabled
+        if let rawLanguage = defaults.string(forKey: Self.languagePreferenceKey),
+           let savedLanguage = AppLanguagePreference(rawValue: rawLanguage) {
+            self.languagePreference = savedLanguage
+        }
+        self.resolvedLanguage = Localization.apply(preference: self.languagePreference)
         self.hideMenuBarSpeed = defaults.bool(forKey: Self.hideMenuBarSpeedKey)
         if let rawFilter = defaults.string(forKey: Self.connectionStateFilterKey),
            let savedFilter = ConnectionStateFilter(rawValue: rawFilter) {
@@ -407,7 +415,18 @@ public final class AppState {
             launchAtLogin = LaunchAtLoginManager.shared.isEnabled
         } catch {
             launchAtLogin = LaunchAtLoginManager.shared.isEnabled
-            presentToast("开机自启设置失败：\(error.localizedDescription)")
+            presentToast(L("开机自启设置失败：\(error.localizedDescription)", "Failed to update Launch at Login: \(error.localizedDescription)"))
+        }
+    }
+
+    public func setLanguagePreference(_ preference: AppLanguagePreference) {
+        let resolved = Localization.apply(preference: preference)
+        let changed = (languagePreference != preference || resolvedLanguage != resolved)
+        languagePreference = preference
+        resolvedLanguage = resolved
+        defaults.set(preference.rawValue, forKey: Self.languagePreferenceKey)
+        if changed {
+            notifyMenuBar()
         }
     }
 
@@ -509,7 +528,7 @@ public final class AppState {
                 try await client.setClashMode(mode)
             } catch {
                 self.pendingClashMode = nil
-                self.presentToast("切换模式失败：\(error.localizedDescription)")
+                self.presentToast(L("切换模式失败：\(error.localizedDescription)", "Failed to switch mode: \(error.localizedDescription)"))
             }
         }
     }
@@ -522,7 +541,7 @@ public final class AppState {
                 try await client.selectOutbound(groupTag: groupTag, outboundTag: outboundTag)
             } catch {
                 self.pendingSelections.removeValue(forKey: groupTag)
-                self.presentToast("切换节点失败：\(error.localizedDescription)")
+                self.presentToast(L("切换节点失败：\(error.localizedDescription)", "Failed to select outbound: \(error.localizedDescription)"))
             }
         }
     }
@@ -548,7 +567,7 @@ public final class AppState {
             do {
                 try await client.urlTest(outboundTag: tag)
             } catch {
-                self.presentToast("测速失败（\(tag)）：\(error.localizedDescription)")
+                self.presentToast(L("测速失败（\(tag)）：\(error.localizedDescription)", "Latency test failed (\(tag)): \(error.localizedDescription)"))
             }
         }
     }
@@ -569,7 +588,7 @@ public final class AppState {
                         break
                     }
                 } catch {
-                    self.presentToast("获取策略组失败：\(error.localizedDescription)")
+                    self.presentToast(L("获取策略组失败：\(error.localizedDescription)", "Failed to fetch outbound groups: \(error.localizedDescription)"))
                     return
                 }
             }
@@ -598,7 +617,7 @@ public final class AppState {
             do {
                 try await client.closeConnection(id: id)
             } catch {
-                self.presentToast("断开连接失败：\(error.localizedDescription)")
+                self.presentToast(L("断开连接失败：\(error.localizedDescription)", "Failed to close connection: \(error.localizedDescription)"))
             }
         }
     }
@@ -609,7 +628,7 @@ public final class AppState {
             do {
                 try await client.closeAllConnections()
             } catch {
-                self.presentToast("断开全部连接失败：\(error.localizedDescription)")
+                self.presentToast(L("断开全部连接失败：\(error.localizedDescription)", "Failed to close all connections: \(error.localizedDescription)"))
             }
         }
     }
@@ -620,7 +639,7 @@ public final class AppState {
             do {
                 try await client.setTailscaleExitNode(endpointTag: endpointTag, stableID: stableID)
             } catch {
-                self.presentToast("切换出口节点失败：\(error.localizedDescription)")
+                self.presentToast(L("切换出口节点失败：\(error.localizedDescription)", "Failed to switch exit node: \(error.localizedDescription)"))
             }
         }
     }
@@ -631,7 +650,7 @@ public final class AppState {
             do {
                 try await client.tailscaleLogout(endpointTag: endpointTag)
             } catch {
-                self.presentToast("退出 Tailscale 失败：\(error.localizedDescription)")
+                self.presentToast(L("退出 Tailscale 失败：\(error.localizedDescription)", "Failed to log out of Tailscale: \(error.localizedDescription)"))
             }
         }
     }
@@ -650,7 +669,7 @@ public final class AppState {
                 try await client.clearLogs()
                 self.logEntries = []
             } catch {
-                self.presentToast("清空日志失败：\(error.localizedDescription)")
+                self.presentToast(L("清空日志失败：\(error.localizedDescription)", "Failed to clear logs: \(error.localizedDescription)"))
             }
         }
     }
@@ -937,7 +956,7 @@ public final class AppState {
                         self.notifyMenuBar()
                     }
                     guard let self, self.generation == gen else { return }
-                    self.connectionPhase = .error(message: "连接已关闭，正在重试…", isTerminal: false)
+                    self.connectionPhase = .error(message: L("连接已关闭，正在重试…", "Connection closed, retrying…"), isTerminal: false)
                     self.notifyMenuBar()
                 } catch {
                     if Task.isCancelled { return }
@@ -1351,7 +1370,7 @@ public final class AppState {
         do {
             try store.save(ServersFileState(servers: servers, activeId: activeServerId))
         } catch {
-            presentToast("保存实例配置失败：\(error.localizedDescription)")
+            presentToast(L("保存实例配置失败：\(error.localizedDescription)", "Failed to save server configuration: \(error.localizedDescription)"))
         }
     }
 

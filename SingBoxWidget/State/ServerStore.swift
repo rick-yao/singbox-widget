@@ -7,9 +7,9 @@ public enum ServerStoreError: Error, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .invalidImportFormat:
-            return "配置文件格式无效，需要包含服务器列表的 JSON 文件"
+            return L("配置文件格式无效，需要包含服务器列表的 JSON 文件", "Invalid configuration file; expected a JSON file containing servers")
         case .noValidServersInImport:
-            return "导入文件中没有有效的远程实例配置"
+            return L("导入文件中没有有效的远程实例配置", "No valid remote server entries found in the imported file")
         }
     }
 }

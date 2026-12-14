@@ -51,13 +51,13 @@ struct TailscaleTabView: View {
             placeholderView(
                 icon: "info.circle.fill",
                 tint: .secondary,
-                title: "后端不支持 Tailscale 状态接口",
-                subtitle: "请升级远程 sing-box 并确认编译启用了 with_tailscale 特性。"
+                title: L("后端不支持 Tailscale 状态接口", "Tailscale Status Not Supported"),
+                subtitle: L("请升级远程 sing-box 并确认编译启用了 with_tailscale 特性。", "Upgrade remote sing-box and ensure it was built with the with_tailscale tag.")
             )
         } else if !appState.tailscaleLoaded && appState.tailscaleError == nil {
             VStack(spacing: 10) {
                 ProgressView()
-                Text("正在获取 Tailscale 状态…")
+                Text(L("正在获取 Tailscale 状态…", "Fetching Tailscale status…"))
                     .font(.system(size: 12.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
@@ -66,7 +66,7 @@ struct TailscaleTabView: View {
             placeholderView(
                 icon: "exclamationmark.triangle.fill",
                 tint: .orange,
-                title: "Tailscale 状态订阅异常",
+                title: L("Tailscale 状态订阅异常", "Tailscale Stream Error"),
                 subtitle: err
             )
         } else if let endpoint = activeEndpoint {
@@ -75,8 +75,8 @@ struct TailscaleTabView: View {
             placeholderView(
                 icon: "network.slash",
                 tint: .secondary,
-                title: "未配置 Tailscale 端点",
-                subtitle: "当前远程 sing-box 实例中没有启用的 Tailscale 端点。"
+                title: L("未配置 Tailscale 端点", "No Tailscale Endpoints"),
+                subtitle: L("当前远程 sing-box 实例中没有启用的 Tailscale 端点。", "No active Tailscale endpoint is configured on this sing-box server.")
             )
         }
     }
@@ -90,7 +90,7 @@ struct TailscaleTabView: View {
             }
 
             if endpoint.isRunning && !endpoint.allPeers.isEmpty {
-                GlassSearchField(placeholder: "搜索设备名、主机名或 IP…", text: $searchText)
+                GlassSearchField(placeholder: L("搜索设备名、主机名或 IP…", "Search device, hostname, or IP…"), text: $searchText)
                     .padding(.horizontal, 14)
                     .padding(.top, appState.tailscaleEndpoints.count > 1 ? 0 : 2)
             }
@@ -156,7 +156,7 @@ struct TailscaleTabView: View {
         let stateColor = backendStateColor(endpoint.backendState)
         let subtitle = !endpoint.networkName.isEmpty
             ? endpoint.networkName
-            : (endpoint.endpointTag.isEmpty ? "Tailnet 状态" : endpoint.endpointTag)
+            : (endpoint.endpointTag.isEmpty ? L("Tailnet 状态", "Tailnet Status") : endpoint.endpointTag)
 
         return CardContainer(padding: 12, cornerRadius: 14, tint: stateColor) {
             VStack(alignment: .leading, spacing: 10) {
@@ -169,7 +169,7 @@ struct TailscaleTabView: View {
                     )
 
                     VStack(alignment: .leading, spacing: 1.5) {
-                        Text("Tailscale 网络")
+                        Text(L("Tailscale 网络", "Tailscale Network"))
                             .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                         Text(subtitle)
                             .font(.system(size: 10.5, weight: .medium))
@@ -210,7 +210,7 @@ struct TailscaleTabView: View {
                                 )
 
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("本机设备")
+                                Text(L("本机设备", "This Device"))
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundStyle(.secondary)
                                 Text(selfPeer.displayName)
@@ -251,7 +251,7 @@ struct TailscaleTabView: View {
                         Image(systemName: "globe.asia.australia.fill")
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(endpoint.exitNode != nil ? Color.accentColor : .secondary)
-                        Text("出口节点")
+                        Text(L("出口节点", "Exit Node"))
                             .font(.system(size: 11.5, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
 
@@ -262,7 +262,7 @@ struct TailscaleTabView: View {
                                 appState.setTailscaleExitNode(endpointTag: endpoint.endpointTag, stableID: "")
                             } label: {
                                 HStack {
-                                    Text("未启用")
+                                    Text(L("未启用", "None"))
                                     if endpoint.exitNode == nil {
                                         Image(systemName: "checkmark")
                                     }
@@ -277,7 +277,7 @@ struct TailscaleTabView: View {
                                     )
                                 } label: {
                                     HStack {
-                                        Text("\(peer.displayName)\(peer.online ? "" : " (离线)")")
+                                        Text("\(peer.displayName)\(peer.online ? "" : L(" (离线)", " (Offline)"))")
                                         if endpoint.exitNode?.stableID == peer.stableID {
                                             Image(systemName: "checkmark")
                                         }
@@ -286,7 +286,7 @@ struct TailscaleTabView: View {
                             }
                         } label: {
                             HStack(spacing: 4) {
-                                Text(endpoint.exitNode?.displayName ?? "未启用")
+                                Text(endpoint.exitNode?.displayName ?? L("未启用", "None"))
                                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                                     .foregroundStyle(endpoint.exitNode != nil ? Color.accentColor : .primary)
                                     .lineLimit(1)
@@ -324,7 +324,7 @@ struct TailscaleTabView: View {
                             } label: {
                                 HStack(spacing: 5) {
                                     Image(systemName: "safari.fill")
-                                    Text("打开登录认证链接")
+                                    Text(L("打开登录认证链接", "Open Login Auth URL"))
                                 }
                                 .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.white)
@@ -343,7 +343,7 @@ struct TailscaleTabView: View {
                             systemImage: "doc.on.doc",
                             size: 28,
                             iconSize: 11.5,
-                            helpText: "复制认证链接"
+                            helpText: L("复制认证链接", "Copy auth URL")
                         ) {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(endpoint.authURL, forType: .string)
@@ -373,7 +373,7 @@ struct TailscaleTabView: View {
 
         if filteredGroups.isEmpty {
             VStack(spacing: 6) {
-                Text(query.isEmpty ? "暂无对等设备" : "没有匹配的设备")
+                Text(query.isEmpty ? L("暂无对等设备", "No peer devices") : L("没有匹配的设备", "No matching devices"))
                     .font(.system(size: 11.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
@@ -383,13 +383,13 @@ struct TailscaleTabView: View {
             ForEach(filteredGroups, id: \.0.id) { group, peers in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(group.headerTitle.isEmpty ? "网络设备" : group.headerTitle)
+                        Text(group.headerTitle.isEmpty ? L("网络设备", "Network Devices") : group.headerTitle)
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .foregroundStyle(.secondary)
                         Spacer()
                         let onlineCount = peers.filter(\.online).count
                         PillBadge(
-                            text: "\(onlineCount)/\(peers.count) 在线",
+                            text: L("\(onlineCount)/\(peers.count) 在线", "\(onlineCount)/\(peers.count) online"),
                             tint: onlineCount > 0 ? Color(red: 0.18, green: 0.80, blue: 0.44) : .secondary
                         )
                     }
@@ -524,13 +524,13 @@ private struct TailscalePeerRowView: View {
                             .truncationMode(.tail)
 
                         if peer.exitNode {
-                            PillBadge(text: "出口", tint: .blue)
+                            PillBadge(text: L("出口", "Exit"), tint: .blue)
                         }
                         if peer.expired {
-                            PillBadge(text: "过期", tint: .red)
+                            PillBadge(text: L("过期", "Expired"), tint: .red)
                         }
                         if peer.shareeNode {
-                            PillBadge(text: "共享", tint: .orange)
+                            PillBadge(text: L("共享", "Shared"), tint: .orange)
                         }
                         if peer.online && !peer.sshHostKeys.isEmpty {
                             PillBadge(text: "SSH", tint: onlineColor)
@@ -584,18 +584,18 @@ private struct TailscalePeerRowView: View {
         .onHover { isHovered = $0 }
         .contextMenu {
             if let ip = peer.ipv4 ?? peer.tailscaleIPs.first {
-                Button("复制 IP (\(ip))") {
+                Button(L("复制 IP (\(ip))", "Copy IP (\(ip))")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(ip, forType: .string)
                 }
             }
             if !peer.magicDNSName.isEmpty {
-                Button("复制 MagicDNS") {
+                Button(L("复制 MagicDNS", "Copy MagicDNS")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(peer.magicDNSName, forType: .string)
                 }
             }
-            Button("查看详情") {
+            Button(L("查看详情", "View Details")) {
                 onOpen()
             }
         }
@@ -649,7 +649,7 @@ private struct TailscalePeerDetailView: View {
                 Spacer()
 
                 PillBadge(
-                    text: peer.online ? "在线" : "离线",
+                    text: peer.online ? L("在线", "Online") : L("离线", "Offline"),
                     tint: peer.online ? onlineColor : .secondary
                 )
             }
@@ -674,7 +674,7 @@ private struct TailscalePeerDetailView: View {
                                         .font(.system(size: 13.5, weight: .bold, design: .rounded))
                                         .lineLimit(1)
                                     if isSelf {
-                                        PillBadge(text: "本机", tint: .accentColor)
+                                        PillBadge(text: L("本机", "Self"), tint: .accentColor)
                                     }
                                 }
 
@@ -688,12 +688,12 @@ private struct TailscalePeerDetailView: View {
                         }
                     }
 
-                    sectionCard("网络地址（点击复制）", icon: "link") {
+                    sectionCard(L("网络地址（点击复制）", "Addresses (Click to Copy)"), icon: "link") {
                         if !peer.magicDNSName.isEmpty {
                             copyableLine(id: "dns", label: "MagicDNS", value: peer.magicDNSName)
                         }
                         if !peer.hostName.isEmpty {
-                            copyableLine(id: "host", label: "主机名", value: peer.hostName)
+                            copyableLine(id: "host", label: L("主机名", "Hostname"), value: peer.hostName)
                         }
                         if let ipv4 = peer.ipv4 {
                             copyableLine(id: "ipv4", label: "IPv4", value: ipv4)
@@ -711,26 +711,26 @@ private struct TailscalePeerDetailView: View {
                         )
                     }
 
-                    sectionCard("设备详情", icon: "info.circle") {
+                    sectionCard(L("设备详情", "Device Details"), icon: "info.circle") {
                         if isSelf && !endpoint.networkName.isEmpty {
                             infoLine("Tailnet", endpoint.networkName)
                         }
                         if !peer.os.isEmpty {
-                            infoLine("操作系统", peer.os)
+                            infoLine(L("操作系统", "OS"), peer.os)
                         }
-                        infoLine("密钥有效期", keyExpiryText)
+                        infoLine(L("密钥有效期", "Key Expiry"), keyExpiryText)
                         if !peer.online && peer.lastSeen > 0 {
-                            infoLine("最后在线", SingBoxFormatters.formatRelativeTime(seconds: peer.lastSeen))
+                            infoLine(L("最后在线", "Last Seen"), SingBoxFormatters.formatRelativeTime(seconds: peer.lastSeen))
                         }
                         if peer.exitNodeOption {
-                            infoLine("出口节点", peer.exitNode ? "使用中" : "可用")
+                            infoLine(L("出口节点", "Exit Node"), peer.exitNode ? L("使用中", "Active") : L("可用", "Available"))
                         }
                         if peer.shareeNode {
-                            infoLine("外部共享", "是")
+                            infoLine(L("外部共享", "Shared"), L("是", "Yes"))
                         }
                         if peer.rxBytes > 0 || peer.txBytes > 0 {
-                            infoLine("接收流量", SingBoxFormatters.formatBytes(peer.rxBytes))
-                            infoLine("发送流量", SingBoxFormatters.formatBytes(peer.txBytes))
+                            infoLine(L("接收流量", "Received"), SingBoxFormatters.formatBytes(peer.rxBytes))
+                            infoLine(L("发送流量", "Sent"), SingBoxFormatters.formatBytes(peer.txBytes))
                         }
                     }
 
@@ -740,7 +740,7 @@ private struct TailscalePeerDetailView: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "rectangle.portrait.and.arrow.right")
-                                Text("退出 Tailscale 网络")
+                                Text(L("退出 Tailscale 网络", "Log Out of Tailscale"))
                             }
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .foregroundStyle(.red)
@@ -761,14 +761,14 @@ private struct TailscalePeerDetailView: View {
                         }
                         .buttonStyle(TactilePillButtonStyle())
                         .onHover { logoutHovered = $0 }
-                        .alert("确认退出 Tailscale？", isPresented: $confirmingLogout) {
-                            Button("取消", role: .cancel) {}
-                            Button("退出登录", role: .destructive) {
+                        .alert(L("确认退出 Tailscale？", "Log Out of Tailscale?"), isPresented: $confirmingLogout) {
+                            Button(L("取消", "Cancel"), role: .cancel) {}
+                            Button(L("退出登录", "Log Out"), role: .destructive) {
                                 appState.tailscaleLogout(endpointTag: endpoint.endpointTag)
                                 onBack()
                             }
                         } message: {
-                            Text("退出后远程 sing-box 将断开当前 Tailscale 网络，需要重新认证登录。")
+                            Text(L("退出后远程 sing-box 将断开当前 Tailscale 网络，需要重新认证登录。", "The remote sing-box will disconnect from this Tailnet and require re-authentication."))
                         }
                     }
                 }
@@ -788,11 +788,11 @@ private struct TailscalePeerDetailView: View {
     }
 
     private var keyExpiryText: String {
-        if peer.expired { return "已过期" }
+        if peer.expired { return L("已过期", "Expired") }
         if peer.keyExpiry > 0 {
             return SingBoxFormatters.formatRelativeTime(seconds: peer.keyExpiry)
         }
-        return "永不过期"
+        return L("永不过期", "Never")
     }
 
     private func sectionCard<Content: View>(
@@ -907,7 +907,7 @@ private struct TailscalePingCardView: View {
                     Image(systemName: "waveform.path.ecg")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(pingTint)
-                    Text("实时 Ping 探测")
+                    Text(L("实时 Ping 探测", "Live Ping"))
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(.secondary)
 
@@ -923,7 +923,7 @@ private struct TailscalePingCardView: View {
                         HStack(spacing: 4) {
                             Image(systemName: isRunning ? "stop.fill" : "play.fill")
                                 .font(.system(size: 9))
-                            Text(isRunning ? "停止" : "开始")
+                            Text(isRunning ? L("停止", "Stop") : L("开始", "Start"))
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                         }
                         .padding(.horizontal, 10)
@@ -958,11 +958,11 @@ private struct TailscalePingCardView: View {
                     }
 
                     if latest.isDirect && !latest.endpoint.isEmpty {
-                        routeDetailRow("直连地址", latest.endpoint)
+                        routeDetailRow(L("直连地址", "Direct Endpoint"), latest.endpoint)
                     } else if !latest.peerRelay.isEmpty {
                         routeDetailRow("Peer Relay", latest.peerRelay)
                     } else if !latest.derpRegionCode.isEmpty {
-                        routeDetailRow("DERP 区域", latest.derpRegionCode.uppercased())
+                        routeDetailRow(L("DERP 区域", "DERP Region"), latest.derpRegionCode.uppercased())
                     }
 
                     SparklineChartView(
@@ -974,13 +974,13 @@ private struct TailscalePingCardView: View {
                     HStack(spacing: 6) {
                         ProgressView()
                             .controlSize(.mini)
-                        Text("正在探测 \(peerIP)…")
+                        Text(L("正在探测 \(peerIP)…", "Pinging \(peerIP)…"))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)
                 } else if errorMessage == nil {
-                    Text("点击「开始」持续探测到 \(peerIP) 的延迟与直连/中继路径")
+                    Text(L("点击「开始」持续探测到 \(peerIP) 的延迟与直连/中继路径", "Click Start to continuously probe latency and direct/relay path to \(peerIP)"))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                 }
@@ -1004,9 +1004,9 @@ private struct TailscalePingCardView: View {
     }
 
     private func connectionModeLabel(_ res: TailscalePingResponse) -> String {
-        if res.isDirect { return "直连 Direct" }
-        if !res.peerRelay.isEmpty { return "Peer 中继" }
-        return "DERP 中继"
+        if res.isDirect { return L("直连 Direct", "Direct") }
+        if !res.peerRelay.isEmpty { return L("Peer 中继", "Peer Relay") }
+        return L("DERP 中继", "DERP Relay")
     }
 
     private func startPing() {

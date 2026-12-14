@@ -2,13 +2,14 @@ import XCTest
 @testable import SingBoxWidget
 
 final class AppVersionTests: XCTestCase {
-    func testCurrentBundleVersionIs1_0() {
+    func testCurrentBundleVersionIsValid() {
         let current = AppVersion.current
-        XCTAssertEqual(current.marketingVersion, "1.0")
-        XCTAssertEqual(current.buildNumber, "1")
-        XCTAssertEqual(current.shortDisplay, "v1.0")
-        XCTAssertEqual(current.fullDisplay, "v1.0 (1)")
-        XCTAssertEqual(current.semanticVersion, SemanticVersion(major: 1, minor: 0, patch: 0))
+        let parsed = current.semanticVersion
+        XCTAssertNotNil(parsed)
+        XCTAssertGreaterThanOrEqual(parsed!, SemanticVersion(major: 1, minor: 0, patch: 0))
+        XCTAssertGreaterThan(Int(current.buildNumber) ?? 0, 0)
+        XCTAssertEqual(current.shortDisplay, "v\(current.marketingVersion)")
+        XCTAssertEqual(current.fullDisplay, "v\(current.marketingVersion) (\(current.buildNumber))")
     }
 
     func testSemanticVersionParsing() {

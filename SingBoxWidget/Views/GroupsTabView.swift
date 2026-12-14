@@ -40,7 +40,7 @@ struct GroupsTabView: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            GlassSearchField(placeholder: "搜索策略组或节点…", text: $searchText)
+            GlassSearchField(placeholder: L("搜索策略组或节点…", "Search groups or outbounds…"), text: $searchText)
 
             GroupsTestAllButton(
                 isTesting: appState.testingAllGroups,
@@ -59,7 +59,7 @@ struct GroupsTabView: View {
             statePlaceholder(
                 icon: nil,
                 tint: .accentColor,
-                title: "正在同步策略组…",
+                title: L("正在同步策略组…", "Syncing outbound groups…"),
                 subtitle: nil,
                 showSpinner: true
             )
@@ -67,7 +67,7 @@ struct GroupsTabView: View {
             statePlaceholder(
                 icon: "exclamationmark.triangle.fill",
                 tint: .orange,
-                title: "加载策略组失败",
+                title: L("加载策略组失败", "Failed to Load Groups"),
                 subtitle: err,
                 showSpinner: false
             )
@@ -75,8 +75,8 @@ struct GroupsTabView: View {
             statePlaceholder(
                 icon: isFiltering ? "magnifyingglass" : "point.3.connected.trianglepath.dotted",
                 tint: .secondary,
-                title: isFiltering ? "没有匹配的策略组或节点" : "暂无可用策略组",
-                subtitle: isFiltering ? "请尝试更换搜索关键词" : nil,
+                title: isFiltering ? L("没有匹配的策略组或节点", "No matching groups or outbounds") : L("暂无可用策略组", "No outbound groups"),
+                subtitle: isFiltering ? L("请尝试更换搜索关键词", "Try a different search keyword") : nil,
                 showSpinner: false
             )
         } else {
@@ -153,7 +153,7 @@ private struct GroupsTestAllButton: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color.accentColor)
                 }
-                Text("测速")
+                Text(L("测速", "Test"))
                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
             }
             .padding(.horizontal, 10)
@@ -178,7 +178,7 @@ private struct GroupsTestAllButton: View {
         .buttonStyle(TactilePillButtonStyle())
         .onHover { isHovered = $0 }
         .disabled(isDisabled)
-        .help("对所有策略组进行延迟测速")
+        .help(L("对所有策略组进行延迟测速", "Test latency for all outbound groups"))
     }
 }
 
@@ -260,7 +260,7 @@ private struct GroupCardView: View {
                 iconSize: 11.5,
                 tint: visual.tint,
                 isSpinning: isTesting,
-                helpText: "对该策略组进行延迟测速"
+                helpText: L("对该策略组进行延迟测速", "Test latency for this group")
             ) {
                 appState.urlTest(tag: group.tag)
             }
@@ -324,9 +324,12 @@ private struct GroupCardView: View {
             }
         }
         if testedCount > 0 {
-            return "共 \(items.count) 个节点 · \(testedCount) 个可用 · 最快 \(minDelay)ms"
+            return L(
+                "共 \(items.count) 个节点 · \(testedCount) 个可用 · 最快 \(minDelay)ms",
+                "\(items.count) nodes · \(testedCount) reachable · min \(minDelay)ms"
+            )
         }
-        return "共 \(items.count) 个节点 · 点击展开或测速"
+        return L("共 \(items.count) 个节点 · 点击展开或测速", "\(items.count) nodes · Click to expand or test")
     }
 
     // MARK: - Expanded 2-Column Bento Node Grid
@@ -533,11 +536,11 @@ private struct NodeCellView: View {
         )
         .contextMenu {
             if selectable && !isSelected {
-                Button("切换到此节点") {
+                Button(L("切换到此节点", "Select Outbound")) {
                     onSelect()
                 }
             }
-            Button("延迟测速") {
+            Button(L("延迟测速", "Test Latency")) {
                 onURLTest()
             }
         }

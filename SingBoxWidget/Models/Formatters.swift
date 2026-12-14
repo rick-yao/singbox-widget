@@ -290,9 +290,9 @@ public enum SingBoxFormatters {
 
     public static func accuracyDescription(_ value: Int32) -> String {
         switch value {
-        case 2: return "高"
-        case 1: return "中"
-        default: return "低"
+        case 2: return L("高", "High")
+        case 1: return L("中", "Medium")
+        default: return L("低", "Low")
         }
     }
 
@@ -306,10 +306,10 @@ public enum SingBoxFormatters {
 
     public static func natMappingDescription(_ value: Int32) -> String {
         switch value {
-        case 2: return "端点无关 (Full Cone)"
-        case 3: return "地址相关 (Address Dependent)"
-        case 4: return "地址与端口相关 (Symmetric)"
-        default: return "未知"
+        case 2: return L("端点无关 (Full Cone)", "Endpoint Independent (Full Cone)")
+        case 3: return L("地址相关 (Address Dependent)", "Address Dependent")
+        case 4: return L("地址与端口相关 (Symmetric)", "Address & Port Dependent (Symmetric)")
+        default: return L("未知", "Unknown")
         }
     }
 
@@ -324,10 +324,10 @@ public enum SingBoxFormatters {
 
     public static func natFilteringDescription(_ value: Int32) -> String {
         switch value {
-        case 1: return "端点无关 (Endpoint Independent)"
-        case 2: return "地址相关 (Address Dependent)"
-        case 3: return "地址与端口相关 (Restricted)"
-        default: return "未知"
+        case 1: return L("端点无关 (Endpoint Independent)", "Endpoint Independent")
+        case 2: return L("地址相关 (Address Dependent)", "Address Dependent")
+        case 3: return L("地址与端口相关 (Restricted)", "Address & Port Dependent (Restricted)")
+        default: return L("未知", "Unknown")
         }
     }
 
@@ -385,26 +385,46 @@ public enum SingBoxFormatters {
         }
     }
 
-    /// Pure integer relative time formatting in Simplified Chinese (zero ICU / Foundation allocation).
+    /// Pure integer relative time formatting (zero ICU / Foundation allocation).
     @inline(__always)
     public static func formatRelativeTime(seconds: Int64, relativeTo now: Date = Date()) -> String {
         guard seconds > 0 else { return "--" }
         let delta = seconds - Int64(now.timeIntervalSince1970.rounded())
         let absDelta = delta < 0 ? -delta : delta
+        let isZh = Localization.currentLanguage == .zhHans
         if absDelta < 5 {
-            return "刚刚"
+            return isZh ? "刚刚" : "Just now"
         }
-        let suffix = delta < 0 ? "前" : "后"
-        if absDelta < 60 {
-            return "\(absDelta) 秒\(suffix)"
+        if isZh {
+            let suffix = delta < 0 ? "前" : "后"
+            if absDelta < 60 {
+                return "\(absDelta) 秒\(suffix)"
+            }
+            if absDelta < 3600 {
+                return "\(absDelta / 60) 分钟\(suffix)"
+            }
+            if absDelta < 86_400 {
+                return "\(absDelta / 3600) 小时\(suffix)"
+            }
+            return "\(absDelta / 86_400) 天\(suffix)"
+        } else {
+            let value: Int64
+            let unit: String
+            if absDelta < 60 {
+                value = absDelta
+                unit = "s"
+            } else if absDelta < 3600 {
+                value = absDelta / 60
+                unit = "m"
+            } else if absDelta < 86_400 {
+                value = absDelta / 3600
+                unit = "h"
+            } else {
+                value = absDelta / 86_400
+                unit = "d"
+            }
+            return delta < 0 ? "\(value)\(unit) ago" : "in \(value)\(unit)"
         }
-        if absDelta < 3600 {
-            return "\(absDelta / 60) 分钟\(suffix)"
-        }
-        if absDelta < 86_400 {
-            return "\(absDelta / 3600) 小时\(suffix)"
-        }
-        return "\(absDelta / 86_400) 天\(suffix)"
     }
 
     public static func proxyDisplayType(_ type: String) -> String {
@@ -429,8 +449,8 @@ public enum SingBoxFormatters {
         case "hysteria2": return "Hysteria2"
         case "anytls": return "AnyTLS"
         case "tailscale": return "Tailscale"
-        case "selector": return "手动选择"
-        case "urltest": return "自动测速"
+        case "selector": return L("手动选择", "Selector")
+        case "urltest": return L("自动测速", "URLTest")
         default:
             let lower = type.lowercased()
             if lower != type {
@@ -462,8 +482,8 @@ public enum SingBoxFormatters {
         case "hysteria2": return "Hysteria2"
         case "anytls": return "AnyTLS"
         case "tailscale": return "Tailscale"
-        case "selector": return "手动选择"
-        case "urltest": return "自动测速"
+        case "selector": return L("手动选择", "Selector")
+        case "urltest": return L("自动测速", "URLTest")
         default: return original
         }
     }

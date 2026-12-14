@@ -10,12 +10,12 @@ public enum ProtobufError: Error, LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .truncatedVarint: return "Protobuf 数据截断（varint）"
-        case .malformedVarint: return "Protobuf varint 编码溢出"
-        case .truncatedData: return "Protobuf 数据长度不足"
-        case .invalidWireType(let wire): return "不支持的 Protobuf wire type: \(wire)"
-        case .invalidUTF8: return "Protobuf 字符串非有效 UTF-8"
-        case .negativeLength: return "Protobuf 长度字段无效"
+        case .truncatedVarint: return L("Protobuf 数据截断（varint）", "Truncated Protobuf varint")
+        case .malformedVarint: return L("Protobuf varint 编码溢出", "Malformed Protobuf varint overflow")
+        case .truncatedData: return L("Protobuf 数据长度不足", "Truncated Protobuf payload")
+        case .invalidWireType(let wire): return L("不支持的 Protobuf wire type: \(wire)", "Unsupported Protobuf wire type: \(wire)")
+        case .invalidUTF8: return L("Protobuf 字符串非有效 UTF-8", "Invalid UTF-8 in Protobuf string")
+        case .negativeLength: return L("Protobuf 长度字段无效", "Invalid negative Protobuf length")
         }
     }
 }

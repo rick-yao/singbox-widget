@@ -42,6 +42,8 @@
 		C57F1068538B81DF9EAC58CA /* SettingsWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF113A87A1ACFB2F556210EC /* SettingsWindowView.swift */; };
 		C584ED0A39058CB619030D40 /* ANSIParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94638972B715426EAA6F7C69 /* ANSIParser.swift */; };
 		DA8FBF3E444AFCDEC371B969 /* FormattersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3417FAC920953684DB150F8E /* FormattersTests.swift */; };
+		E943C979BBFB316B0B3FE7BF /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54939B0F6D3C36237B4176A0 /* Localization.swift */; };
+		F5202940D710A90FC756404A /* LocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7428A21FC12D1AADD1CD0C89 /* LocalizationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -73,8 +75,10 @@
 		4B376F05F4CA3DF8BEE231D2 /* ProtobufCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtobufCodec.swift; sourceTree = "<group>"; };
 		5358464110AE9739E5188B1B /* ServerConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerConfig.swift; sourceTree = "<group>"; };
 		542812F7DC452E2CF32E367A /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
+		54939B0F6D3C36237B4176A0 /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
 		5E84C24E1DF05CEE1219E17E /* GRPCWebClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GRPCWebClient.swift; sourceTree = "<group>"; };
 		6D6CF3AE0939B140B8E7C128 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		7428A21FC12D1AADD1CD0C89 /* LocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationTests.swift; sourceTree = "<group>"; };
 		78DDC7A5A6CB500A267EF4F5 /* StatusBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarController.swift; sourceTree = "<group>"; };
 		7DC945B9FAF160644CC95EAD /* PopoverRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverRootView.swift; sourceTree = "<group>"; };
 		82D4CA16E895C820C7600513 /* AppVersionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersionTests.swift; sourceTree = "<group>"; };
@@ -148,6 +152,7 @@
 				82D4CA16E895C820C7600513 /* AppVersionTests.swift */,
 				3417FAC920953684DB150F8E /* FormattersTests.swift */,
 				02D22136735EF39072819DAA /* GRPCWebClientTests.swift */,
+				7428A21FC12D1AADD1CD0C89 /* LocalizationTests.swift */,
 				A0F9903C8AAD4CA7CE730CA3 /* PerformanceBenchmarksTests.swift */,
 				B1E41CB2DD511A6C88C81FF6 /* ProtobufCodecTests.swift */,
 				CD7843939B841FC85381F541 /* ServerStoreTests.swift */,
@@ -191,6 +196,7 @@
 				45C884051017701A5645D0F7 /* AppVersion.swift */,
 				9BCC1E879F449C80FB703403 /* DaemonModels.swift */,
 				435C558C639971AC2F466D2E /* Formatters.swift */,
+				54939B0F6D3C36237B4176A0 /* Localization.swift */,
 				5358464110AE9739E5188B1B /* ServerConfig.swift */,
 			);
 			path = Models;
@@ -340,6 +346,7 @@
 				45F1D6E5CDF75397A027A694 /* AppVersionTests.swift in Sources */,
 				DA8FBF3E444AFCDEC371B969 /* FormattersTests.swift in Sources */,
 				38A8663F632ADB277E8DBD14 /* GRPCWebClientTests.swift in Sources */,
+				F5202940D710A90FC756404A /* LocalizationTests.swift in Sources */,
 				30220358727CA72A1046CCBA /* PerformanceBenchmarksTests.swift in Sources */,
 				21E2B8B14571498C280A5C5D /* ProtobufCodecTests.swift in Sources */,
 				86014743B7BB0A501F2B3A0A /* ServerStoreTests.swift in Sources */,
@@ -362,6 +369,7 @@
 				1D3B2F7C51039AA3E049C7E0 /* GRPCWebClient.swift in Sources */,
 				588ACFE89273394E9B1438D1 /* GroupsTabView.swift in Sources */,
 				B8D9722D52BC305EB937232A /* LaunchAtLoginManager.swift in Sources */,
+				E943C979BBFB316B0B3FE7BF /* Localization.swift in Sources */,
 				09A46EC41BB811D15B5BA833 /* LogsTabView.swift in Sources */,
 				4B1C9967C1546742AA0E0699 /* OverviewTabView.swift in Sources */,
 				967EFCBB14AA4F2E152E96F9 /* PopoverRootView.swift in Sources */,

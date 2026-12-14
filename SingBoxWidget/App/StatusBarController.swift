@@ -182,8 +182,12 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         if let server = appState.activeServer {
             toolTip = "\(server.displayName) · \(indicator.title)"
         } else {
-            toolTip = "SingBox Widget \(AppVersion.current.shortDisplay) · 点击配置远程实例"
+            toolTip = L(
+                "SingBox Widget \(AppVersion.current.shortDisplay) · 点击配置远程实例",
+                "SingBox Widget \(AppVersion.current.shortDisplay) · Click to configure servers"
+            )
         }
+        settingsWindow?.title = L("SingBox Widget 设置", "SingBox Widget Settings")
 
         let snapshot = MenuBarSnapshot(
             indicator: indicator,
@@ -339,7 +343,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "SingBox Widget 设置"
+        window.title = L("SingBox Widget 设置", "SingBox Widget Settings")
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
@@ -429,14 +433,17 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             let ver = appState.serverVersion.map { " v\($0.version)" } ?? ""
             headerTitle = "\(active.displayName) · \(appState.menuBarIndicator.title)\(ver)"
         } else {
-            headerTitle = "SingBox Widget \(AppVersion.current.shortDisplay) · 未配置实例"
+            headerTitle = L(
+                "SingBox Widget \(AppVersion.current.shortDisplay) · 未配置实例",
+                "SingBox Widget \(AppVersion.current.shortDisplay) · No Server Configured"
+            )
         }
         let headerItem = NSMenuItem(title: headerTitle, action: nil, keyEquivalent: "")
         headerItem.isEnabled = false
         menu.addItem(headerItem)
 
         let showPanel = NSMenuItem(
-            title: "打开状态弹窗",
+            title: L("打开状态弹窗", "Open Dashboard Popover"),
             action: #selector(menuShowPopover),
             keyEquivalent: ""
         )
@@ -446,7 +453,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         // Switch server submenu
         let serversSubmenu = NSMenu()
         if appState.servers.isEmpty {
-            let empty = NSMenuItem(title: "暂无实例", action: nil, keyEquivalent: "")
+            let empty = NSMenuItem(title: L("暂无实例", "No Servers"), action: nil, keyEquivalent: "")
             empty.isEnabled = false
             serversSubmenu.addItem(empty)
         } else {
@@ -462,7 +469,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
                 serversSubmenu.addItem(item)
             }
         }
-        let serversRoot = NSMenuItem(title: "切换远程实例", action: nil, keyEquivalent: "")
+        let serversRoot = NSMenuItem(title: L("切换远程实例", "Switch Server"), action: nil, keyEquivalent: "")
         serversRoot.submenu = serversSubmenu
         menu.addItem(serversRoot)
 
@@ -472,9 +479,9 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             for mode in appState.clashModeList {
                 let title: String
                 switch mode.lowercased() {
-                case "rule": title = "规则 (Rule)"
-                case "global": title = "全局 (Global)"
-                case "direct": title = "直连 (Direct)"
+                case "rule": title = L("规则 (Rule)", "Rule")
+                case "global": title = L("全局 (Global)", "Global")
+                case "direct": title = L("直连 (Direct)", "Direct")
                 default: title = mode
                 }
                 let item = NSMenuItem(
@@ -487,7 +494,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
                 item.state = (appState.displayedClashMode == mode) ? .on : .off
                 modeSubmenu.addItem(item)
             }
-            let modeRoot = NSMenuItem(title: "运行模式", action: nil, keyEquivalent: "")
+            let modeRoot = NSMenuItem(title: L("运行模式", "Clash Mode"), action: nil, keyEquivalent: "")
             modeRoot.submenu = modeSubmenu
             menu.addItem(modeRoot)
         }
@@ -495,7 +502,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         menu.addItem(.separator())
 
         let urlTestAll = NSMenuItem(
-            title: "全部策略组测速",
+            title: L("全部策略组测速", "Test All Outbound Groups"),
             action: #selector(menuURLTestAll),
             keyEquivalent: ""
         )
@@ -504,7 +511,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         menu.addItem(urlTestAll)
 
         let closeAll = NSMenuItem(
-            title: "关闭全部连接",
+            title: L("关闭全部连接", "Close All Connections"),
             action: #selector(menuCloseAllConnections),
             keyEquivalent: ""
         )
@@ -513,7 +520,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         menu.addItem(closeAll)
 
         let reconnect = NSMenuItem(
-            title: "重新连接",
+            title: L("重新连接", "Reconnect"),
             action: #selector(menuReconnect),
             keyEquivalent: ""
         )
@@ -524,7 +531,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         menu.addItem(.separator())
 
         let settings = NSMenuItem(
-            title: "实例与偏好设置…",
+            title: L("实例与偏好设置…", "Settings…"),
             action: #selector(menuOpenSettings),
             keyEquivalent: ","
         )
@@ -532,7 +539,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         menu.addItem(settings)
 
         let quit = NSMenuItem(
-            title: "退出 SingBox Widget",
+            title: L("退出 SingBox Widget", "Quit SingBox Widget"),
             action: #selector(menuQuit),
             keyEquivalent: "q"
         )

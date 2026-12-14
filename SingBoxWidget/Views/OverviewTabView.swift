@@ -34,7 +34,7 @@ struct OverviewTabView: View {
         let trafficReady = appState.status?.trafficAvailable == true
         return HStack(spacing: 10) {
             speedHeroCard(
-                title: "上传速率",
+                title: L("上传速率", "Uplink"),
                 symbol: "arrow.up.right",
                 tint: uploadTint,
                 bytesPerSec: trafficReady ? (appState.status?.uplink ?? 0) : nil,
@@ -45,7 +45,7 @@ struct OverviewTabView: View {
             )
 
             speedHeroCard(
-                title: "下载速率",
+                title: L("下载速率", "Downlink"),
                 symbol: "arrow.down.left",
                 tint: downloadTint,
                 bytesPerSec: trafficReady ? (appState.status?.downlink ?? 0) : nil,
@@ -93,7 +93,7 @@ struct OverviewTabView: View {
                 }
 
                 HStack(spacing: 4) {
-                    Text("累计")
+                    Text(L("累计", "Total"))
                         .font(.system(size: 10))
                         .foregroundStyle(.tertiary)
                     Text(totalText)
@@ -131,7 +131,7 @@ struct OverviewTabView: View {
                     Image(systemName: "arrow.triangle.branch")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color.accentColor)
-                    Text("路由模式")
+                    Text(L("路由模式", "Clash Mode"))
                         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -195,25 +195,25 @@ struct OverviewTabView: View {
             telemetryTile(
                 icon: "memorychip",
                 tint: .purple,
-                label: "内存占用",
+                label: L("内存占用", "Memory"),
                 value: appState.status.map { SingBoxFormatters.formatMemoryBytes($0.memory) } ?? "--"
             )
             telemetryTile(
                 icon: "bolt.horizontal.fill",
                 tint: .orange,
-                label: "活跃协程",
+                label: L("活跃协程", "Goroutines"),
                 value: appState.status.map { "\($0.goroutines)" } ?? "--"
             )
             telemetryTile(
                 icon: "arrow.down.circle",
                 tint: .cyan,
-                label: "入站连接",
+                label: L("入站连接", "Inbound"),
                 value: appState.status.map { "\($0.connectionsIn)" } ?? "--"
             )
             telemetryTile(
                 icon: "arrow.up.circle",
                 tint: .indigo,
-                label: "出站连接",
+                label: L("出站连接", "Outbound"),
                 value: appState.status.map { "\($0.connectionsOut)" } ?? "--"
             )
         }
@@ -244,7 +244,7 @@ struct OverviewTabView: View {
     private var quickActionsRow: some View {
         HStack(spacing: 10) {
             OverviewQuickActionButton(
-                title: "全部测速",
+                title: L("全部测速", "Test All"),
                 symbol: "bolt.badge.clock.fill",
                 tint: .accentColor,
                 isDestructive: false,
@@ -254,7 +254,7 @@ struct OverviewTabView: View {
             }
 
             OverviewQuickActionButton(
-                title: "清空连接",
+                title: L("清空连接", "Close All"),
                 symbol: "xmark.circle.fill",
                 tint: .red,
                 isDestructive: true,
@@ -267,9 +267,9 @@ struct OverviewTabView: View {
 
     private func modeDisplayTitle(_ mode: String) -> String {
         switch mode.lowercased() {
-        case "rule": return "规则"
-        case "global": return "全局"
-        case "direct": return "直连"
+        case "rule": return L("规则", "Rule")
+        case "global": return L("全局", "Global")
+        case "direct": return L("直连", "Direct")
         default: return mode
         }
     }

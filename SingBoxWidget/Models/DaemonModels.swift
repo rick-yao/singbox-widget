@@ -19,11 +19,11 @@ public enum ServiceStatusType: Int32, Equatable, Sendable {
 
     public var displayTitle: String {
         switch self {
-        case .idle: return "未启动"
-        case .starting: return "启动中"
-        case .started: return "运行中"
-        case .stopping: return "停止中"
-        case .fatal: return "启动异常"
+        case .idle: return L("未启动", "Idle")
+        case .starting: return L("启动中", "Starting")
+        case .started: return L("运行中", "Running")
+        case .stopping: return L("停止中", "Stopping")
+        case .fatal: return L("启动异常", "Fatal")
         }
     }
 }
@@ -313,9 +313,9 @@ public enum ConnectionStateFilter: String, CaseIterable, Identifiable, Sendable 
 
     public var title: String {
         switch self {
-        case .active: return "活跃"
-        case .closed: return "已关闭"
-        case .all: return "全部"
+        case .active: return L("活跃", "Active")
+        case .closed: return L("已关闭", "Closed")
+        case .all: return L("全部", "All")
         }
     }
 }
@@ -329,9 +329,9 @@ public enum ConnectionSortMode: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .date: return "按时间"
-        case .traffic: return "按速率"
-        case .trafficTotal: return "按总流量"
+        case .date: return L("按时间", "Time")
+        case .traffic: return L("按速率", "Speed")
+        case .trafficTotal: return L("按总流量", "Traffic")
         }
     }
 }
@@ -604,9 +604,9 @@ public enum LogLevelFilterPreference: String, CaseIterable, Identifiable, Sendab
         switch self {
         case .default:
             if let defaultLevel {
-                return "默认 (\(defaultLevel.title))"
+                return L("默认 (\(defaultLevel.title))", "Default (\(defaultLevel.title))")
             }
-            return "默认"
+            return L("默认", "Default")
         case .error: return "Error"
         case .warn: return "Warn"
         case .info: return "Info"
@@ -698,7 +698,7 @@ public enum NetworkToolMode: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .networkQuality: return "网络质量"
+        case .networkQuality: return L("网络质量", "Network Quality")
         case .stun: return "STUN / NAT"
         }
     }
