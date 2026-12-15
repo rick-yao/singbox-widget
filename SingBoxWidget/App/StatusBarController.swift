@@ -49,6 +49,8 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         let uplink: String
         let downlink: String
         let toolTip: String
+        let appearanceName: NSAppearance.Name
+        let backingScale: CGFloat
     }
 
     private let appState: AppState
@@ -58,6 +60,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private var settingsWindow: NSWindow?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
+    private var appearanceObservation: NSKeyValueObservation?
     private var isPanelShown: Bool = false
     private var lastMenuBarSnapshot: MenuBarSnapshot?
 
@@ -97,6 +100,8 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     }
 
     func shutdown() {
+        appearanceObservation?.invalidate()
+        appearanceObservation = nil
         panelTeardownWorkItem?.cancel()
         panelTeardownWorkItem = nil
         removePanelMonitors()
@@ -110,6 +115,12 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         button.imageScaling = .scaleNone
         button.target = self
         button.action = #selector(handleStatusButtonClick(_:))
+
+        appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in
+                self?.refreshMenuBar()
+            }
+        }
 
         #if compiler(>=6.4)
         if #available(macOS 27.0, *) {
@@ -209,12 +220,18 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             }
         }
 
+        let appearance = button.effectiveAppearance
+        let appearanceName = appearance.bestMatch(from: [.darkAqua, .aqua]) ?? .aqua
+        let backingScale = max(1.0, button.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0)
+
         let snapshot = MenuBarSnapshot(
             indicator: indicator,
             hideSpeed: hideSpeed,
             uplink: uplink,
             downlink: downlink,
-            toolTip: toolTip
+            toolTip: toolTip,
+            appearanceName: appearanceName,
+            backingScale: backingScale
         )
         // Skip CoreGraphics bitmap redraw and XPC push to MenuBarAgent when nothing changed.
         if snapshot == lastMenuBarSnapshot {
@@ -222,7 +239,12 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         }
         let toolTipChanged = (lastMenuBarSnapshot?.toolTip != toolTip)
         let imageChanged = lastMenuBarSnapshot.map {
-            $0.indicator != indicator || $0.hideSpeed != hideSpeed || $0.uplink != uplink || $0.downlink != downlink
+            $0.indicator != indicator
+                || $0.hideSpeed != hideSpeed
+                || $0.uplink != uplink
+                || $0.downlink != downlink
+                || $0.appearanceName != appearanceName
+                || $0.backingScale != backingScale
         } ?? true
         lastMenuBarSnapshot = snapshot
 
@@ -231,7 +253,9 @@ final class StatusBarController: NSObject, NSWindowDelegate {
                 indicator: indicator,
                 uplink: uplink,
                 downlink: downlink,
-                hideSpeed: hideSpeed
+                hideSpeed: hideSpeed,
+                appearance: appearance,
+                scale: backingScale
             )
         }
         if toolTipChanged {
@@ -613,10 +637,43 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         indicator: MenuBarStatusIndicator,
         uplink: String,
         downlink: String,
-        hideSpeed: Bool
+        hideSpeed: Bool,
+        appearance: NSAppearance,
+        scale: CGFloat
     ) -> NSImage {
         let size = hideSpeed ? compactItemSize : itemSize
-        let image = NSImage(size: size, flipped: false) { _ in
+        let pixelsWide = max(1, Int((size.width * scale).rounded()))
+        let pixelsHigh = max(1, Int((size.height * scale).rounded()))
+
+        // Eagerly rasterize to a concrete Retina NSBitmapImageRep so MenuBarAgent/ControlCenter
+        // always captures a non-empty snapshot during Command+drag reordering.
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: pixelsWide,
+            pixelsHigh: pixelsHigh,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else {
+            let fallback = NSImage(size: size)
+            fallback.isTemplate = false
+            return fallback
+        }
+        rep.size = size
+
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else {
+            let fallback = NSImage(size: size)
+            fallback.isTemplate = false
+            return fallback
+        }
+
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        appearance.performAsCurrentDrawingAppearance {
             // 1. Draw monochrome box symbol directly with pre-configured dynamic palette (no nested NSImage!)
             var iconRightEdge: CGFloat = hideSpeed ? 18.0 : 17.0
             let symbol = (indicator == .noServer) ? Self.dimmedBoxSymbol : Self.activeBoxSymbol
@@ -650,26 +707,28 @@ final class StatusBarController: NSObject, NSWindowDelegate {
             dotColor.setFill()
             NSBezierPath(ovalIn: dotRect).fill()
 
-            guard !hideSpeed else { return true }
+            if !hideSpeed {
+                // 3. Draw stacked 2-line monospaced upload / download speed (y=0 is bottom)
+                let isDimmed = (uplink == "--" && downlink == "--")
+                let textColor = isDimmed ? NSColor.secondaryLabelColor : NSColor.labelColor
 
-            // 3. Draw stacked 2-line monospaced upload / download speed (y=0 is bottom)
-            let isDimmed = (uplink == "--" && downlink == "--")
-            let textColor = isDimmed ? NSColor.secondaryLabelColor : NSColor.labelColor
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: Self.speedFont,
+                    .foregroundColor: textColor,
+                    .paragraphStyle: Self.speedParagraph,
+                ]
 
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: Self.speedFont,
-                .foregroundColor: textColor,
-                .paragraphStyle: Self.speedParagraph,
-            ]
+                let upString = NSString(string: "↑\(uplink)")
+                let downString = NSString(string: "↓\(downlink)")
 
-            let upString = NSString(string: "↑\(uplink)")
-            let downString = NSString(string: "↓\(downlink)")
-
-            upString.draw(in: NSRect(x: 20, y: 10.5, width: 51, height: 11), withAttributes: attrs)
-            downString.draw(in: NSRect(x: 20, y: 0.5, width: 51, height: 11), withAttributes: attrs)
-
-            return true
+                upString.draw(in: NSRect(x: 20, y: 10.5, width: 51, height: 11), withAttributes: attrs)
+                downString.draw(in: NSRect(x: 20, y: 0.5, width: 51, height: 11), withAttributes: attrs)
+            }
         }
+        NSGraphicsContext.restoreGraphicsState()
+
+        let image = NSImage(size: size)
+        image.addRepresentation(rep)
         image.isTemplate = false
         return image
     }
