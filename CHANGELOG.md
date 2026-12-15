@@ -2,6 +2,12 @@
 
 本项目采用语义化版本号管理，版本单一数据源位于 [`Config/Version.xcconfig`](Config/Version.xcconfig)。
 
+## [1.3.1] - 2026-12-15
+
+### Fixed
+- 菜单栏图标改为预光栅化 Retina 位图渲染（`NSBitmapImageRep`），并监听系统浅色/深色外观与屏幕缩放变化，改善 `⌘ + 拖动` 排序时的图标显示稳定性。
+- 修复 GitHub Actions `ci.yml` 条件表达式 YAML 语法问题，发版提交自动跳过重复 CI 运行。
+
 ## [1.3] - 2026-12-15
 
 ### Added
