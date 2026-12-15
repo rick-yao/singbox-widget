@@ -810,7 +810,7 @@ private struct DeprecatedWarningsDetailView: View {
 
 // MARK: - Proportional Tab Bar Layout
 
-private struct ProportionalTabBarLayout: Layout {
+struct ProportionalTabBarLayout: Layout {
     var spacing: CGFloat = 2
 
     func sizeThatFits(

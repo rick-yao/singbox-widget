@@ -107,6 +107,7 @@ public final class AppState {
     public private(set) var groupsError: String?
 
     public private(set) var connectionRows: [String: ConnectionRow] = [:]
+    public private(set) var routingRules: [DaemonRoutingRule] = []
     public private(set) var activeConnectionCount: Int = 0
     public private(set) var closedConnectionCount: Int = 0
     public private(set) var connectionsLoaded: Bool = false
@@ -884,6 +885,7 @@ public final class AppState {
         pendingSelections = [:]
         expandedGroupTags = []
         connectionRows = [:]
+        routingRules = []
         activeConnectionCount = 0
         closedConnectionCount = 0
         connectionsLoaded = false
@@ -952,6 +954,7 @@ public final class AppState {
 
     private func releaseConnectionsData() {
         if !connectionRows.isEmpty { connectionRows.removeAll(keepingCapacity: false) }
+        if !routingRules.isEmpty { routingRules.removeAll(keepingCapacity: false) }
         activeConnectionCount = 0
         closedConnectionCount = 0
         connectionsLoaded = false
@@ -1239,6 +1242,14 @@ public final class AppState {
                     self.connectionsLoaded = false
                     self.connectionsError = nil
                     self.connectionsUnsupported = false
+                    if client.resolvedMode == .clash && self.routingRules.isEmpty {
+                        Task { [weak self] in
+                            if let fetchedRules = try? await client.getRules(timeout: 8) {
+                                guard let self, self.generation == gen, self.selectedTab == .connections else { return }
+                                self.routingRules = fetchedRules
+                            }
+                        }
+                    }
                 }
                 do {
                     for try await batch in client.subscribeConnections() {

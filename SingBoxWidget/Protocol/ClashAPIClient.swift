@@ -198,6 +198,25 @@ public final class ClashAPIClient: BackendTransport, @unchecked Sendable {
         )
     }
 
+    public func getRules(timeout: TimeInterval = 10) async throws -> [DaemonRoutingRule] {
+        let (data, _) = try await performHTTP(
+            method: "GET",
+            pathSegments: ["rules"],
+            timeout: timeout
+        )
+        let dto = try JSONDecoder().decode(ClashRulesResponseDTO.self, from: data)
+        let rawRules = dto.rules ?? []
+        return rawRules.enumerated().map { idx, item in
+            DaemonRoutingRule(
+                id: "rule-\(idx)",
+                type: item.type ?? "",
+                payload: item.payload ?? "",
+                proxy: item.proxy ?? "",
+                orderIndex: idx
+            )
+        }
+    }
+
     public func getDefaultLogLevel(timeout: TimeInterval = 10) async throws -> DaemonLogLevel {
         let (data, _) = try await performHTTP(method: "GET", pathSegments: ["configs"], timeout: timeout)
         let dto = try JSONDecoder().decode(ClashConfigsDTO.self, from: data)
@@ -1595,4 +1614,14 @@ struct ClashConnectionMetadataDTO: Decodable {
 private struct ClashLogDTO: Decodable {
     let type: String
     let payload: String
+}
+
+private struct ClashRulesResponseDTO: Decodable {
+    let rules: [ClashRuleDTO]?
+}
+
+private struct ClashRuleDTO: Decodable {
+    let type: String?
+    let payload: String?
+    let proxy: String?
 }

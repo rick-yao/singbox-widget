@@ -99,6 +99,13 @@ public final class DaemonClient: BackendTransport, Sendable {
         )
     }
 
+    public func getRules(timeout: TimeInterval = 10) async throws -> [DaemonRoutingRule] {
+        // Native sing-box daemon.StartedService does not expose a GetRules RPC;
+        // ConnectionsTabView groups active connections by their matched `connection.rule` field.
+        _ = timeout
+        return []
+    }
+
     public func getStartedAt() async throws -> Int64 {
         let data = try await transport.unary(
             service: Self.serviceName,

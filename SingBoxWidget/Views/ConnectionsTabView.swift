@@ -6,6 +6,7 @@ struct ConnectionsTabView: View {
     @Namespace private var filterNamespace
     @State private var searchText: String = ""
     @State private var selectedConnectionId: String?
+    @State private var expandedRuleKeys: Set<String> = []
     @Environment(\.colorScheme) private var colorScheme
 
     private var filter: ConnectionStateFilter { appState.connectionStateFilter }
@@ -13,10 +14,30 @@ struct ConnectionsTabView: View {
 
     private static let displayLimit = 300
 
-    private var stateCounts: (active: Int, closed: Int, all: Int) {
+    private var stateCounts: (active: Int, closed: Int, all: Int, byRule: Int) {
         let active = appState.activeConnectionCount
         let closed = appState.closedConnectionCount
-        return (active, closed, active + closed)
+        let ruleCount: Int
+        if !appState.routingRules.isEmpty {
+            ruleCount = appState.routingRules.reduce(0) { $0 + ($1.isProtocolActionOnly ? 0 : 1) }
+        } else {
+            var distinctRules: Set<String> = []
+            for row in appState.connectionRows.values where row.isActive {
+                let raw = row.connection.rule.trimmingCharacters(in: .whitespacesAndNewlines)
+                distinctRules.insert(raw.isEmpty ? "final" : raw)
+            }
+            ruleCount = distinctRules.count
+        }
+        return (active, closed, active + closed, ruleCount)
+    }
+
+    private var ruleGroups: [ConnectionRuleGroup] {
+        ConnectionRuleGroup.buildGroups(
+            connections: appState.connectionRows.values,
+            configuredRules: appState.routingRules,
+            searchText: searchText,
+            sortMode: sortMode
+        )
     }
 
     private var filteredRows: [ConnectionRow] {
@@ -120,49 +141,9 @@ struct ConnectionsTabView: View {
 
             HStack(spacing: 8) {
                 // Sliding glass state filter bar
-                HStack(spacing: 3) {
+                ProportionalTabBarLayout(spacing: 2) {
                     ForEach(ConnectionStateFilter.allCases) { option in
-                        let isSelected = filter == option
-                        let count = countForFilter(option, counts: counts)
-                        Button {
-                            withAnimation(.snappy(duration: 0.22, extraBounce: 0.04)) {
-                                appState.setConnectionStateFilter(option)
-                            }
-                        } label: {
-                            HStack(spacing: 3.5) {
-                                Text(option.title)
-                                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium, design: .rounded))
-                                if count > 0 {
-                                    Text("\(count)")
-                                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                                        .monospacedDigit()
-                                        .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-                                }
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4.5)
-                            .padding(.horizontal, 4)
-                            .background {
-                                if isSelected {
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(
-                                            isDark
-                                                ? Color.white.opacity(0.14)
-                                                : Color.white.opacity(0.92)
-                                        )
-                                        .shadow(
-                                            color: Color.black.opacity(isDark ? 0.22 : 0.06),
-                                            radius: 3,
-                                            x: 0,
-                                            y: 1
-                                        )
-                                        .matchedGeometryEffect(id: "connFilterPill", in: filterNamespace)
-                                }
-                            }
-                            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                        filterPillButton(option, counts: counts, isDark: isDark)
                     }
                 }
                 .padding(3)
@@ -179,14 +160,76 @@ struct ConnectionsTabView: View {
         }
     }
 
+    private func filterPillButton(
+        _ option: ConnectionStateFilter,
+        counts: (active: Int, closed: Int, all: Int, byRule: Int),
+        isDark: Bool
+    ) -> some View {
+        let isSelected = filter == option
+        let count = countForFilter(option, counts: counts)
+        return Button {
+            withAnimation(.snappy(duration: 0.22, extraBounce: 0.04)) {
+                appState.setConnectionStateFilter(option)
+            }
+        } label: {
+            ZStack {
+                filterPillLabel(title: option.title, count: count, weight: .semibold, isSelected: isSelected)
+                    .hidden()
+                    .accessibilityHidden(true)
+                filterPillLabel(title: option.title, count: count, weight: isSelected ? .semibold : .medium, isSelected: isSelected)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4.5)
+            .padding(.horizontal, 4)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(
+                            isDark
+                                ? Color.white.opacity(0.14)
+                                : Color.white.opacity(0.92)
+                        )
+                        .shadow(
+                            color: Color.black.opacity(isDark ? 0.22 : 0.06),
+                            radius: 3,
+                            x: 0,
+                            y: 1
+                        )
+                        .matchedGeometryEffect(id: "connFilterPill", in: filterNamespace)
+                }
+            }
+            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func filterPillLabel(title: String, count: Int, weight: Font.Weight, isSelected: Bool) -> some View {
+        HStack(spacing: 3) {
+            Text(title)
+                .font(.system(size: 11, weight: weight, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            if count > 0 {
+                Text("\(count)")
+                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
     private func countForFilter(
         _ option: ConnectionStateFilter,
-        counts: (active: Int, closed: Int, all: Int)
+        counts: (active: Int, closed: Int, all: Int, byRule: Int)
     ) -> Int {
         switch option {
         case .active: return counts.active
         case .closed: return counts.closed
         case .all: return counts.all
+        case .byRule: return counts.byRule
         }
     }
 
@@ -216,6 +259,8 @@ struct ConnectionsTabView: View {
                 title: L("连接流订阅异常", "Connection Stream Error"),
                 subtitle: err
             )
+        } else if filter == .byRule {
+            byRuleListContent
         } else {
             let rows = filteredRows
             if rows.isEmpty {
@@ -254,6 +299,59 @@ struct ConnectionsTabView: View {
         }
     }
 
+    @ViewBuilder
+    private var byRuleListContent: some View {
+        let groups = ruleGroups
+        if groups.isEmpty {
+            placeholderView(
+                icon: "line.3.horizontal.decrease.circle",
+                tint: .secondary,
+                title: emptyMessage,
+                subtitle: nil
+            )
+        } else {
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: 7) {
+                    ForEach(groups) { group in
+                        ConnectionRuleGroupCard(
+                            group: group,
+                            isExpanded: expandedRuleKeys.contains(group.id),
+                            onToggleExpand: {
+                                guard !group.rows.isEmpty else { return }
+                                withAnimation(.snappy(duration: 0.22)) {
+                                    if expandedRuleKeys.contains(group.id) {
+                                        expandedRuleKeys.remove(group.id)
+                                    } else {
+                                        expandedRuleKeys.insert(group.id)
+                                    }
+                                }
+                            },
+                            onOpenConnection: { rowId in
+                                withAnimation(.snappy(duration: 0.22)) {
+                                    selectedConnectionId = rowId
+                                }
+                            },
+                            onCloseConnection: { rowId in
+                                appState.closeConnection(id: rowId)
+                            }
+                        )
+                    }
+
+                    if appState.activeResolvedAPIMode == .singbox {
+                        Text(L("原生模式仅显示当前有活跃连接命中的规则", "Native mode shows rules matched by active connections"))
+                            .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                            .foregroundStyle(.tertiary)
+                            .padding(.top, 4)
+                            .padding(.bottom, 2)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 2)
+                .padding(.bottom, 10)
+            }
+        }
+    }
+
     private func placeholderView(icon: String, tint: Color, title: String, subtitle: String?) -> some View {
         VStack(spacing: 10) {
             ZStack {
@@ -286,7 +384,152 @@ struct ConnectionsTabView: View {
         case .active: return L("暂无活跃连接", "No active connections")
         case .closed: return L("暂无已关闭连接", "No closed connections")
         case .all: return L("暂无连接记录", "No connections")
+        case .byRule: return L("暂无匹配的规则或连接", "No matching rules or connections")
         }
+    }
+}
+
+// MARK: - Expandable Rule Group Card
+
+private struct ConnectionRuleGroupCard: View {
+    let group: ConnectionRuleGroup
+    let isExpanded: Bool
+    let onToggleExpand: () -> Void
+    let onOpenConnection: (String) -> Void
+    let onCloseConnection: (String) -> Void
+
+    @State private var headerHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private static let expandedDisplayLimit = 100
+
+    private var targetTint: Color {
+        let lower = group.targetLabel.lowercased()
+        if lower == "direct" {
+            return Color(red: 0.16, green: 0.78, blue: 0.48)
+        }
+        if lower == "reject" || lower == "block" {
+            return .red
+        }
+        return .accentColor
+    }
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let hasHits = !group.rows.isEmpty
+        let cardFill: Color = isDark
+            ? Color.white.opacity(hasHits ? (headerHovered ? 0.10 : 0.065) : 0.035)
+            : Color.white.opacity(hasHits ? (headerHovered ? 0.88 : 0.68) : 0.45)
+
+        VStack(spacing: 0) {
+            ruleHeader(hasHits: hasHits, isDark: isDark)
+
+            if isExpanded && hasHits {
+                Divider()
+                    .opacity(0.45)
+                    .padding(.horizontal, 10)
+
+                ruleExpandedRows
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(cardFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(
+                    isDark
+                        ? Color.white.opacity(headerHovered && hasHits ? 0.18 : 0.08)
+                        : Color.black.opacity(headerHovered && hasHits ? 0.10 : 0.05),
+                    lineWidth: 0.6
+                )
+        )
+    }
+
+    private func ruleHeader(hasHits: Bool, isDark: Bool) -> some View {
+        let totalRate = group.totalUplinkRate + group.totalDownlinkRate
+
+        return Button(action: onToggleExpand) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(group.conditionTitle)
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(hasHits ? .primary : .secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+
+                    HStack(spacing: 6) {
+                        if !group.targetLabel.isEmpty {
+                            PillBadge(text: group.targetLabel, tint: targetTint)
+                        }
+
+                        if totalRate > 0 {
+                            Text("↑\(SingBoxFormatters.formatBytes(group.totalUplinkRate))/s ↓\(SingBoxFormatters.formatBytes(group.totalDownlinkRate))/s")
+                                .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        } else if !hasHits {
+                            Text(L("暂无命中", "No hits"))
+                                .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+
+                Spacer(minLength: 4)
+
+                Text("\(group.activeCount)")
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(hasHits ? Color.accentColor : Color.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(
+                                hasHits
+                                    ? Color.accentColor.opacity(isDark ? 0.22 : 0.14)
+                                    : Color.primary.opacity(isDark ? 0.08 : 0.05)
+                            )
+                    )
+
+                if hasHits {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8.5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!hasHits)
+        .onHover { headerHovered = $0 }
+        .help(group.rawRuleText)
+    }
+
+    private var ruleExpandedRows: some View {
+        LazyVStack(spacing: 6) {
+            ForEach(group.rows.prefix(Self.expandedDisplayLimit)) { row in
+                ConnectionRowCard(
+                    row: row,
+                    onOpen: { onOpenConnection(row.id) },
+                    onClose: { onCloseConnection(row.id) }
+                )
+            }
+            if group.rows.count > Self.expandedDisplayLimit {
+                Text(L("仅显示前 \(Self.expandedDisplayLimit) 条（共 \(group.rows.count) 条）", "Showing first \(Self.expandedDisplayLimit) of \(group.rows.count)"))
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 2)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
     }
 }
 

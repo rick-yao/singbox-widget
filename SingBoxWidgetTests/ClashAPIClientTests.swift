@@ -125,10 +125,17 @@ final class ClashAPIClientTests: XCTestCase {
         XCTAssertEqual(batches[2].events[0].type, .closed)
         XCTAssertEqual(batches[2].events[0].id, "conn-1")
 
-        // 6. Close single & all connections
+        // 6. Close single & all connections + GET /rules
         try await client.closeConnection(id: "conn-1")
         try await client.closeAllConnections()
         XCTAssertEqual(mock.closedConnectionIds, ["conn-1", "*"])
+
+        let rules = try await client.getRules(timeout: 5)
+        XCTAssertEqual(rules.count, 4)
+        XCTAssertTrue(rules[0].isProtocolActionOnly)
+        XCTAssertTrue(rules[1].isProtocolActionOnly)
+        XCTAssertFalse(rules[2].isProtocolActionOnly)
+        XCTAssertEqual(rules[2].proxy, "route(CN)")
 
         // 7. WebSocket /logs
         var logBatches: [DaemonLogBatch] = []
@@ -367,6 +374,112 @@ final class ClashAPIClientTests: XCTestCase {
         XCTAssertEqual(PopoverRootView.panelSize(for: .zhHans), NSSize(width: 424, height: 564))
         XCTAssertEqual(PopoverRootView.panelSize(for: .english), NSSize(width: 464, height: 564))
     }
+
+    func testConnectionRuleGroupingMatchesSingBoxAndClashRulesAndSearch() {
+        let configured: [DaemonRoutingRule] = [
+            DaemonRoutingRule(id: "r0", type: "default", payload: "", proxy: "sniff", orderIndex: 0),
+            DaemonRoutingRule(id: "r1", type: "default", payload: "protocol=dns", proxy: "hijack-dns", orderIndex: 1),
+            DaemonRoutingRule(id: "r2", type: "default", payload: "rule_set=[geosite-cn geoip-cn]", proxy: "route(CN)", orderIndex: 2),
+            DaemonRoutingRule(id: "r3", type: "DomainSuffix", payload: "apple.com", proxy: "Apple", orderIndex: 3),
+            DaemonRoutingRule(id: "r4", type: "default", payload: "rule_set=nikke", proxy: "route(NIKKE)", orderIndex: 4),
+        ]
+
+        let connCN = ConnectionRow(
+            connection: DaemonConnection(
+                id: "c-cn",
+                network: "tcp",
+                domain: "bilibili.com",
+                createdAt: 1000,
+                rule: "rule_set=[geosite-cn geoip-cn] => route(CN)",
+                outbound: "direct"
+            ),
+            uplinkRate: 100,
+            downlinkRate: 900
+        )
+        let connApple = ConnectionRow(
+            connection: DaemonConnection(
+                id: "c-apple",
+                network: "tcp",
+                domain: "itunes.apple.com",
+                createdAt: 2000,
+                rule: "DomainSuffix=apple.com",
+                outbound: "Apple"
+            ),
+            uplinkRate: 50,
+            downlinkRate: 150
+        )
+        let connFinal = ConnectionRow(
+            connection: DaemonConnection(
+                id: "c-final",
+                network: "tcp",
+                domain: "github.com",
+                createdAt: 3000,
+                rule: "final",
+                outbound: "Final"
+            ),
+            uplinkRate: 200,
+            downlinkRate: 2000
+        )
+        let connClosed = ConnectionRow(
+            connection: DaemonConnection(
+                id: "c-closed",
+                network: "tcp",
+                domain: "closed.example.com",
+                createdAt: 500,
+                rule: "rule_set=nikke => route(NIKKE)",
+                outbound: "NIKKE"
+            ),
+            closedAt: 900
+        )
+        let map = ["c-cn": connCN, "c-apple": connApple, "c-final": connFinal, "c-closed": connClosed]
+
+        // 1. Clash API mode: protocol-action rules filtered, active rules first (sorted by traffic), then 0-hit rules
+        let groups = ConnectionRuleGroup.buildGroups(
+            connections: map.values,
+            configuredRules: configured,
+            searchText: "",
+            sortMode: .traffic
+        )
+        XCTAssertEqual(groups.count, 4) // r2, r3, r4, + dynamic final (r0/r1 filtered out)
+        XCTAssertEqual(groups[0].targetLabel, "Final")
+        XCTAssertEqual(groups[0].activeCount, 1)
+        XCTAssertEqual(groups[1].conditionTitle, "rule_set=[geosite-cn geoip-cn]")
+        XCTAssertEqual(groups[1].targetLabel, "CN")
+        XCTAssertEqual(groups[1].activeCount, 1)
+        XCTAssertEqual(groups[2].targetLabel, "Apple")
+        XCTAssertEqual(groups[2].activeCount, 1)
+        // 0-hit rule (closed connection excluded)
+        XCTAssertEqual(groups[3].targetLabel, "NIKKE")
+        XCTAssertEqual(groups[3].activeCount, 0)
+
+        // 2. Search matches either rule name or connection domain
+        let searchByRule = ConnectionRuleGroup.buildGroups(
+            connections: map.values,
+            configuredRules: configured,
+            searchText: "nikke",
+            sortMode: .date
+        )
+        XCTAssertEqual(searchByRule.map(\.targetLabel), ["NIKKE"])
+
+        let searchByDomain = ConnectionRuleGroup.buildGroups(
+            connections: map.values,
+            configuredRules: configured,
+            searchText: "github.com",
+            sortMode: .date
+        )
+        XCTAssertEqual(searchByDomain.count, 1)
+        XCTAssertEqual(searchByDomain[0].rows.map(\.id), ["c-final"])
+
+        // 3. Native mode (no configuredRules): groups only active connections by matched rule
+        let nativeGroups = ConnectionRuleGroup.buildGroups(
+            connections: map.values,
+            configuredRules: [],
+            searchText: "",
+            sortMode: .date
+        )
+        XCTAssertEqual(nativeGroups.count, 3)
+        XCTAssertFalse(nativeGroups.contains { $0.rows.contains { $0.id == "c-closed" } })
+    }
 }
 
 // MARK: - Localhost Mock Clash API Server (REST + RFC 6455 WebSocket)
@@ -537,6 +650,13 @@ private final class MockClashAPIServer: @unchecked Sendable {
 
             case ("GET", "/connections"):
                 self.sendHTTP(conn, status: "200 OK", body: #"{"uploadTotal":10000,"downloadTotal":50000,"connections":[{"id":"conn-1"}]}"#)
+
+            case ("GET", "/rules"):
+                self.sendHTTP(
+                    conn,
+                    status: "200 OK",
+                    body: #"{"rules":[{"type":"default","payload":"","proxy":"sniff"},{"type":"default","payload":"protocol=dns","proxy":"hijack-dns"},{"type":"default","payload":"rule_set=[geosite-cn geoip-cn]","proxy":"route(CN)"},{"type":"default","payload":"rule_set=nikke","proxy":"route(NIKKE)"}]}"#
+                )
 
             case ("DELETE", "/connections/conn-1"):
                 self.closedConnectionIds.append("conn-1")

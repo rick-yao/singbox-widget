@@ -95,12 +95,12 @@ final class ServerStoreTests: XCTestCase {
         XCTAssertEqual(secondLaunch.connectionStateFilter, .closed)
         XCTAssertEqual(secondLaunch.connectionSortMode, .trafficTotal)
 
-        secondLaunch.setConnectionStateFilter(.all)
+        secondLaunch.setConnectionStateFilter(.byRule)
         secondLaunch.setConnectionSortMode(.traffic)
         secondLaunch.shutdown()
 
         let thirdLaunch = AppState(store: store, defaults: defaults)
-        XCTAssertEqual(thirdLaunch.connectionStateFilter, .all)
+        XCTAssertEqual(thirdLaunch.connectionStateFilter, .byRule)
         XCTAssertEqual(thirdLaunch.connectionSortMode, .traffic)
         thirdLaunch.shutdown()
 

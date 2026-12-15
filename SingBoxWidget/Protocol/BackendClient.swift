@@ -14,6 +14,7 @@ public protocol BackendTransport: Sendable {
     func selectOutbound(groupTag: String, outboundTag: String) async throws
     func closeConnection(id: String) async throws
     func closeAllConnections() async throws
+    func getRules(timeout: TimeInterval) async throws -> [DaemonRoutingRule]
     func getDefaultLogLevel(timeout: TimeInterval) async throws -> DaemonLogLevel
     func clearLogs(timeout: TimeInterval) async throws
     func getDeprecatedWarnings(timeout: TimeInterval) async throws -> [DaemonDeprecatedWarning]
@@ -45,6 +46,10 @@ public extension BackendTransport {
 
     func getDefaultLogLevel() async throws -> DaemonLogLevel {
         try await getDefaultLogLevel(timeout: 10)
+    }
+
+    func getRules() async throws -> [DaemonRoutingRule] {
+        try await getRules(timeout: 10)
     }
 
     func clearLogs() async throws {

@@ -308,6 +308,7 @@ public enum ConnectionStateFilter: String, CaseIterable, Identifiable, Sendable 
     case active
     case closed
     case all
+    case byRule
 
     public var id: String { rawValue }
 
@@ -316,7 +317,317 @@ public enum ConnectionStateFilter: String, CaseIterable, Identifiable, Sendable 
         case .active: return L("活跃", "Active")
         case .closed: return L("已关闭", "Closed")
         case .all: return L("全部", "All")
+        case .byRule: return L("按规则", "By Rule")
         }
+    }
+}
+
+public struct DaemonRoutingRule: Equatable, Sendable, Identifiable {
+    public var id: String
+    public var type: String
+    public var payload: String
+    public var proxy: String
+    public var orderIndex: Int
+
+    public init(
+        id: String,
+        type: String,
+        payload: String,
+        proxy: String,
+        orderIndex: Int = 0
+    ) {
+        self.id = id
+        self.type = type
+        self.payload = payload
+        self.proxy = proxy
+        self.orderIndex = orderIndex
+    }
+
+    /// True for non-routing protocol action entries (e.g. sing-box `sniff`, `hijack-dns`, `resolve`).
+    public var isProtocolActionOnly: Bool {
+        switch proxy.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "sniff", "hijack-dns", "resolve":
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+public struct ConnectionRuleGroup: Identifiable, Sendable {
+    public let id: String
+    public let conditionTitle: String
+    public let targetLabel: String
+    public let rawRuleText: String
+    public let isConfigured: Bool
+    public let orderIndex: Int
+    public let rows: [ConnectionRow]
+    public let totalUplinkRate: Int64
+    public let totalDownlinkRate: Int64
+    public let totalUplinkTotal: Int64
+    public let totalDownlinkTotal: Int64
+    public let latestCreatedAt: Int64
+
+    public var activeCount: Int { rows.count }
+
+    /// Strips sing-box `route(...)` wrapper from a rule target/action for clean display.
+    public static func cleanTargetLabel(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("route("), trimmed.hasSuffix(")"), trimmed.count > 7 {
+            let start = trimmed.index(trimmed.startIndex, offsetBy: 6)
+            let end = trimmed.index(before: trimmed.endIndex)
+            return String(trimmed[start..<end])
+        }
+        return trimmed
+    }
+
+    /// Splits a sing-box or Clash `connection.rule` string into `(conditionTitle, targetLabel)`.
+    public static func parseRuleDisplay(_ rawRule: String, fallbackOutbound: String) -> (condition: String, target: String) {
+        let trimmed = rawRule.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.caseInsensitiveCompare("final") == .orderedSame || trimmed.caseInsensitiveCompare("match") == .orderedSame {
+            return (L("默认兜底 (final)", "Final (Default)"), fallbackOutbound)
+        }
+        if let arrowRange = trimmed.range(of: " => ") {
+            let cond = String(trimmed[..<arrowRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawTarget = String(trimmed[arrowRange.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanedTarget = cleanTargetLabel(rawTarget)
+            return (cond.isEmpty ? trimmed : cond, cleanedTarget.isEmpty ? fallbackOutbound : cleanedTarget)
+        }
+        return (trimmed, fallbackOutbound)
+    }
+
+    /// Builds grouped active-connection rule cards, combining configured rules (when available from Clash API `GET /rules`)
+    /// with live active connections, applying search and sort preferences.
+    public static func buildGroups(
+        connections: Dictionary<String, ConnectionRow>.Values,
+        configuredRules: [DaemonRoutingRule],
+        searchText: String,
+        sortMode: ConnectionSortMode
+    ) -> [ConnectionRuleGroup] {
+        let trimmedQuery = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let loweredQuery = trimmedQuery.lowercased()
+        let compiledQuery = CompiledConnectionQuery(searchText)
+        let hasQuery = !compiledQuery.isEmpty
+
+        // 1. Index configured routing rules (skipping pure protocol-action rules like sniff/hijack-dns).
+        let routingRules = configuredRules.filter { !$0.isProtocolActionOnly }
+        var keyToConfiguredIndex: [String: Int] = [:]
+        keyToConfiguredIndex.reserveCapacity(routingRules.count * 2)
+
+        for (idx, rule) in routingRules.enumerated() {
+            let payload = rule.payload.trimmingCharacters(in: .whitespacesAndNewlines)
+            let proxy = rule.proxy.trimmingCharacters(in: .whitespacesAndNewlines)
+            let type = rule.type.trimmingCharacters(in: .whitespacesAndNewlines)
+
+            if !payload.isEmpty && !proxy.isEmpty {
+                let singboxKey = "\(payload) => \(proxy)"
+                if keyToConfiguredIndex[singboxKey] == nil {
+                    keyToConfiguredIndex[singboxKey] = idx
+                }
+            }
+            if !payload.isEmpty && !type.isEmpty {
+                let clashKey = "\(type)=\(payload)"
+                if keyToConfiguredIndex[clashKey] == nil {
+                    keyToConfiguredIndex[clashKey] = idx
+                }
+            }
+            if !payload.isEmpty, keyToConfiguredIndex[payload] == nil {
+                keyToConfiguredIndex[payload] = idx
+            }
+            if payload.isEmpty && type.caseInsensitiveCompare("match") == .orderedSame {
+                if keyToConfiguredIndex["Match"] == nil { keyToConfiguredIndex["Match"] = idx }
+                if keyToConfiguredIndex["match"] == nil { keyToConfiguredIndex["match"] = idx }
+                if keyToConfiguredIndex["final"] == nil { keyToConfiguredIndex["final"] = idx }
+                if keyToConfiguredIndex[""] == nil { keyToConfiguredIndex[""] = idx }
+            }
+        }
+
+        // 2. Bucket all active connections into either a configured rule slot or a dynamic rule bucket.
+        var configuredBuckets: [[ConnectionRow]] = Array(repeating: [], count: routingRules.count)
+        var dynamicBuckets: [String: [ConnectionRow]] = [:]
+
+        for row in connections where row.isActive {
+            let rawRule = row.connection.rule.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let matchedIndex = keyToConfiguredIndex[rawRule] {
+                configuredBuckets[matchedIndex].append(row)
+            } else {
+                let normalizedKey: String
+                if rawRule.isEmpty || rawRule.caseInsensitiveCompare("final") == .orderedSame {
+                    normalizedKey = "final"
+                } else {
+                    normalizedKey = rawRule
+                }
+                dynamicBuckets[normalizedKey, default: []].append(row)
+            }
+        }
+
+        func sortRows(_ list: inout [ConnectionRow]) {
+            list.sort { lhs, rhs in
+                switch sortMode {
+                case .traffic:
+                    let l = lhs.uplinkRate + lhs.downlinkRate
+                    let r = rhs.uplinkRate + rhs.downlinkRate
+                    if l != r { return l > r }
+                case .trafficTotal:
+                    let l = lhs.uplinkTotal + lhs.downlinkTotal
+                    let r = rhs.uplinkTotal + rhs.downlinkTotal
+                    if l != r { return l > r }
+                case .date:
+                    break
+                }
+                if lhs.connection.createdAt != rhs.connection.createdAt {
+                    return lhs.connection.createdAt > rhs.connection.createdAt
+                }
+                return lhs.id < rhs.id
+            }
+        }
+
+        func makeGroup(
+            id: String,
+            conditionTitle: String,
+            targetLabel: String,
+            rawRuleText: String,
+            isConfigured: Bool,
+            orderIndex: Int,
+            rawRows: [ConnectionRow]
+        ) -> ConnectionRuleGroup? {
+            var matchedRows = rawRows
+            if hasQuery {
+                let ruleTextMatches =
+                    conditionTitle.lowercased().contains(loweredQuery)
+                    || targetLabel.lowercased().contains(loweredQuery)
+                    || rawRuleText.lowercased().contains(loweredQuery)
+                if !ruleTextMatches {
+                    matchedRows = rawRows.filter { compiledQuery.matches($0) }
+                    if matchedRows.isEmpty {
+                        return nil
+                    }
+                }
+            }
+
+            sortRows(&matchedRows)
+
+            var upRate: Int64 = 0
+            var downRate: Int64 = 0
+            var upTotal: Int64 = 0
+            var downTotal: Int64 = 0
+            var latest: Int64 = 0
+            for row in matchedRows {
+                upRate += row.uplinkRate
+                downRate += row.downlinkRate
+                upTotal += row.uplinkTotal
+                downTotal += row.downlinkTotal
+                if row.connection.createdAt > latest {
+                    latest = row.connection.createdAt
+                }
+            }
+
+            return ConnectionRuleGroup(
+                id: id,
+                conditionTitle: conditionTitle,
+                targetLabel: targetLabel,
+                rawRuleText: rawRuleText,
+                isConfigured: isConfigured,
+                orderIndex: orderIndex,
+                rows: matchedRows,
+                totalUplinkRate: upRate,
+                totalDownlinkRate: downRate,
+                totalUplinkTotal: upTotal,
+                totalDownlinkTotal: downTotal,
+                latestCreatedAt: latest
+            )
+        }
+
+        var result: [ConnectionRuleGroup] = []
+        result.reserveCapacity(routingRules.count + dynamicBuckets.count)
+
+        // 3. Emit configured rules.
+        for (idx, rule) in routingRules.enumerated() {
+            let payload = rule.payload.trimmingCharacters(in: .whitespacesAndNewlines)
+            let type = rule.type.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanedTarget = cleanTargetLabel(rule.proxy)
+            let condition: String
+            if payload.isEmpty {
+                if type.caseInsensitiveCompare("match") == .orderedSame || type.isEmpty {
+                    condition = L("默认兜底 (final)", "Final (Default)")
+                } else {
+                    condition = type
+                }
+            } else if !type.isEmpty && type.caseInsensitiveCompare("default") != .orderedSame && type.caseInsensitiveCompare("logical") != .orderedSame {
+                condition = "\(type)=\(payload)"
+            } else {
+                condition = payload
+            }
+            let rawText = payload.isEmpty ? rule.proxy : "\(condition) => \(rule.proxy)"
+            if let group = makeGroup(
+                id: "cfg:\(rule.id):\(idx)",
+                conditionTitle: condition,
+                targetLabel: cleanedTarget,
+                rawRuleText: rawText,
+                isConfigured: true,
+                orderIndex: rule.orderIndex,
+                rawRows: configuredBuckets[idx]
+            ) {
+                result.append(group)
+            }
+        }
+
+        // 4. Emit dynamic rules (e.g. sing-box `final`, or all matched rules in native mode).
+        let dynamicBaseOrder = routingRules.count + 10_000
+        for (rawKey, rows) in dynamicBuckets {
+            let fallbackOutbound = rows.first?.connection.primaryOutbound ?? ""
+            let parsed = parseRuleDisplay(rawKey, fallbackOutbound: fallbackOutbound)
+            if let group = makeGroup(
+                id: "dyn:\(rawKey)",
+                conditionTitle: parsed.condition,
+                targetLabel: parsed.target,
+                rawRuleText: rawKey,
+                isConfigured: false,
+                orderIndex: dynamicBaseOrder,
+                rawRows: rows
+            ) {
+                result.append(group)
+            }
+        }
+
+        // 5. Sort groups: rules with active connections first, then 0-hit configured rules in config order.
+        result.sort { lhs, rhs in
+            let lHas = !lhs.rows.isEmpty
+            let rHas = !rhs.rows.isEmpty
+            if lHas != rHas {
+                return lHas
+            }
+            if !lHas && !rHas {
+                if lhs.orderIndex != rhs.orderIndex {
+                    return lhs.orderIndex < rhs.orderIndex
+                }
+                return lhs.conditionTitle < rhs.conditionTitle
+            }
+            switch sortMode {
+            case .traffic:
+                let lRate = lhs.totalUplinkRate + lhs.totalDownlinkRate
+                let rRate = rhs.totalUplinkRate + rhs.totalDownlinkRate
+                if lRate != rRate { return lRate > rRate }
+            case .trafficTotal:
+                let lTotal = lhs.totalUplinkTotal + lhs.totalDownlinkTotal
+                let rTotal = rhs.totalUplinkTotal + rhs.totalDownlinkTotal
+                if lTotal != rTotal { return lTotal > rTotal }
+            case .date:
+                break
+            }
+            if lhs.rows.count != rhs.rows.count {
+                return lhs.rows.count > rhs.rows.count
+            }
+            if lhs.latestCreatedAt != rhs.latestCreatedAt {
+                return lhs.latestCreatedAt > rhs.latestCreatedAt
+            }
+            if lhs.orderIndex != rhs.orderIndex {
+                return lhs.orderIndex < rhs.orderIndex
+            }
+            return lhs.conditionTitle < rhs.conditionTitle
+        }
+
+        return result
     }
 }
 
